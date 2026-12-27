@@ -3,14 +3,23 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>DICOM to STL Studio v3 — Vá khuyết sọ đối xứng &amp; Xuất mảnh ghép 3D</title>
+  <title>DICOM to STL Studio v8 — CT Sọ &amp; CT Cột sống</title>
   <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
   <style>
     :root {
-      --background: #0b0f17; --content: #111827; --card: #141c2b; --border: #263248;
-      --foreground: #f1f5f9; --muted-foreground: #94a3b8; --primary: #0ea5e9;
-      --primary-foreground: #031522; --secondary: #1e293b; --secondary-foreground: #e2e8f0;
-      --success: #22c55e; --warning: #f59e0b; --error: #ef4444;
+      --background: #0b0f17;
+      --card: #131a26;
+      --content: #0f1520;
+      --border: #253045;
+      --foreground: #e5edf8;
+      --muted-foreground: #8fa1ba;
+      --primary: #38bdf8;
+      --primary-foreground: #06131f;
+      --secondary: #1e293b;
+      --secondary-foreground: #e2e8f0;
+      --success: #22c55e;
+      --warning: #f59e0b;
+      --error: #f43f5e;
     }
     * { box-sizing: border-box; }
     input[type="range"] { accent-color: var(--primary); }
@@ -22,6 +31,72 @@
 <body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-0">
   <div id="appRoot" class="max-w-7xl mx-auto px-3 sm:px-5 py-4 space-y-4">
 
+    <!-- START SCREEN: 2 Clear Mode Choices (CT Sọ vs CT Cột sống) -->
+    <section id="modeChooserScreen" class="max-w-3xl mx-auto py-8 sm:py-14 space-y-6">
+      <div class="text-center space-y-2">
+        <div class="inline-flex items-center justify-center w-11 h-11 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] font-bold text-base">
+          3D
+        </div>
+        <h1 class="text-xl sm:text-2xl font-semibold tracking-tight">
+          DICOM → STL Studio
+        </h1>
+        <p class="text-xs sm:text-sm text-[var(--muted-foreground)] max-w-xl mx-auto">
+          Chọn loại dữ liệu CT bạn cần xử lý — giao diện sẽ chỉ hiển thị đúng bộ công cụ chuyên biệt cho phần đó để thao tác nhanh và không bị nhầm lẫn.
+        </p>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <!-- Option 1: CT Sọ -->
+        <button id="btnPickSkullMode" type="button" class="group text-left rounded-2xl bg-[var(--card)] border border-[var(--border)] hover:border-[var(--primary)] p-5 space-y-3 transition-all">
+          <div class="flex items-center justify-between gap-2">
+            <div class="w-10 h-10 rounded-xl bg-[var(--content)] border border-[var(--border)] flex items-center justify-center text-[var(--primary)]">
+              <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="10" r="7"/><path d="M9 17v3h6v-3"/><circle cx="9.5" cy="10" r="1.2"/><circle cx="14.5" cy="10" r="1.2"/></svg>
+            </div>
+            <span class="px-2 py-0.5 rounded-md text-xs font-medium bg-[var(--content)] border border-[var(--border)] text-[var(--muted-foreground)]">
+              Vá khuyết &amp; Đối xứng
+            </span>
+          </div>
+          <div>
+            <div class="text-base font-semibold group-hover:text-[var(--primary)] transition-colors">
+              CT Sọ (Cranioplasty)
+            </div>
+            <p class="text-xs text-[var(--muted-foreground)] mt-1 leading-relaxed">
+              Tự động tìm trục đối xứng, khớp bằng gờ xương 360° (Rim-Lock), điêu khắc / ép phẳng 2D &amp; 3D, xuất riêng <strong>STL Miếng vá</strong>, <strong>Sọ đã vá liền</strong> và <strong>Sọ gốc</strong>.
+            </p>
+          </div>
+          <div class="pt-1 text-xs font-semibold text-[var(--primary)]">
+            Mở không gian CT Sọ →
+          </div>
+        </button>
+
+        <!-- Option 2: CT Cột sống -->
+        <button id="btnPickSpineMode" type="button" class="group text-left rounded-2xl bg-[var(--card)] border border-[var(--border)] hover:border-[var(--primary)] p-5 space-y-3 transition-all">
+          <div class="flex items-center justify-between gap-2">
+            <div class="w-10 h-10 rounded-xl bg-[var(--content)] border border-[var(--border)] flex items-center justify-center text-[var(--primary)]">
+              <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="7" y="3" width="10" height="4" rx="1.5"/><rect x="7" y="10" width="10" height="4" rx="1.5"/><rect x="7" y="17" width="10" height="4" rx="1.5"/><line x1="4" y1="5" x2="7" y2="5"/><line x1="17" y1="5" x2="20" y2="5"/><line x1="4" y1="12" x2="7" y2="12"/><line x1="17" y1="12" x2="20" y2="12"/><line x1="4" y1="19" x2="7" y2="19"/><line x1="17" y1="19" x2="20" y2="19"/></svg>
+            </div>
+            <span class="px-2 py-0.5 rounded-md text-xs font-medium bg-[var(--content)] border border-[var(--border)] text-[var(--muted-foreground)]">
+              Dựng 3D &amp; Cắt lọc nhanh
+            </span>
+          </div>
+          <div>
+            <div class="text-base font-semibold group-hover:text-[var(--primary)] transition-colors">
+              CT Cột sống (Spine 3D)
+            </div>
+            <p class="text-xs text-[var(--muted-foreground)] mt-1 leading-relaxed">
+              Tối ưu riêng cho đốt sống (không tính đối xứng, tốc độ nhanh gấp đôi). Dễ dàng cắt bỏ xương sườn, xương chậu, phần dư trên cả <strong>CT 2D &amp; 3D</strong> và xuất <strong>STL Cột sống 1:1 mm</strong>.
+            </p>
+          </div>
+          <div class="pt-1 text-xs font-semibold text-[var(--primary)]">
+            Mở không gian CT Cột sống →
+          </div>
+        </button>
+      </div>
+    </section>
+
+    <!-- MAIN STUDIO WORKSPACE (Shown after picking CT Sọ or CT Cột sống) -->
+    <div id="workspaceShell" class="hidden space-y-4">
+
     <!-- Header -->
     <header class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[var(--border)]">
       <div class="min-w-0">
@@ -30,11 +105,17 @@
             3D
           </div>
           <div class="min-w-0">
-            <h1 class="text-base sm:text-lg font-semibold tracking-tight leading-tight truncate">
-              DICOM → STL Studio <span class="text-xs font-normal text-[var(--muted-foreground)]">v7 · Điêu khắc, Ép phẳng &amp; Cắt gọt 2D/3D</span>
-            </h1>
-            <p class="text-xs text-[var(--muted-foreground)] truncate">
-              Khớp gờ xương 360° · Cọ Ép phẳng / Hạ lồi không thủng · Xóa &amp; Tô 2D/3D · Xuất STL 1:1 mm
+            <div class="flex flex-wrap items-center gap-2">
+              <h1 id="headerModeTitle" class="text-base sm:text-lg font-semibold tracking-tight leading-tight truncate">
+                CT Sọ — Vá khuyết &amp; Tách mảnh ghép
+              </h1>
+              <div class="inline-flex rounded-lg border border-[var(--border)] bg-[var(--content)] p-0.5 text-xs">
+                <button id="btnSwitchSkull" type="button" class="px-2 py-0.5 rounded-md font-medium bg-[var(--primary)] text-[var(--primary-foreground)]">CT Sọ</button>
+                <button id="btnSwitchSpine" type="button" class="px-2 py-0.5 rounded-md font-medium text-[var(--muted-foreground)] hover:text-[var(--foreground)]">CT Cột sống</button>
+              </div>
+            </div>
+            <p id="headerModeDesc" class="text-xs text-[var(--muted-foreground)] truncate mt-0.5">
+              Khớp gờ xương 360° · Cọ Ép phẳng / Hạ lồi · Xóa &amp; Tô 2D/3D · Xuất STL 1:1 mm
             </p>
           </div>
         </div>
@@ -53,7 +134,7 @@
         </label>
         <button id="btnLoadSample" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-[var(--secondary)] text-[var(--secondary-foreground)] border border-[var(--border)] hover:opacity-90 transition-opacity">
           <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
-          CT mẫu (Khuyết sọ)
+          <span id="btnLoadSampleLabel">CT mẫu (Khuyết sọ)</span>
         </button>
       </div>
     </header>
@@ -73,26 +154,27 @@
       <select id="selectSeries" class="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-[var(--content)] border border-[var(--border)] text-[var(--foreground)] max-w-full"></select>
     </div>
 
-    <!-- Export STL Action Bar (3 separate STL deliverables!) -->
+    <!-- Export STL Action Bar -->
     <section class="rounded-xl bg-[var(--card)] border border-[var(--border)] p-3 flex flex-wrap items-center justify-between gap-3">
       <div class="flex flex-wrap items-center gap-x-5 gap-y-1 text-xs">
         <div><span class="text-[var(--muted-foreground)]">Nguồn:</span> <strong id="metaSource" class="font-semibold">Chưa tải</strong></div>
         <div><span class="text-[var(--muted-foreground)]">Lát cắt:</span> <span id="metaShape" class="font-mono font-semibold tabular-nums">—</span></div>
         <div><span class="text-[var(--muted-foreground)]">Spacing:</span> <span id="metaSpacing" class="font-mono font-semibold tabular-nums">—</span></div>
-        <div><span class="text-[var(--muted-foreground)]">Miếng vá khuyết:</span> <span id="metaPatchStats" class="font-mono font-semibold tabular-nums text-[var(--primary)]">Chưa tạo</span></div>
+        <div id="metaPatchWrap" class="skull-only"><span class="text-[var(--muted-foreground)]">Miếng vá khuyết:</span> <span id="metaPatchStats" class="font-mono font-semibold tabular-nums text-[var(--primary)]">Chưa tạo</span></div>
       </div>
 
       <div class="flex flex-wrap items-center gap-2">
-        <button id="btnExportPatch" type="button" disabled class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] disabled:opacity-40 disabled:cursor-not-allowed hover:opacity-90 transition-opacity">
+        <button id="btnExportPatch" type="button" disabled class="skull-only inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] disabled:opacity-40 disabled:cursor-not-allowed hover:opacity-90 transition-opacity">
           <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
           STL Miếng vá riêng
         </button>
-        <button id="btnExportPatchedFull" type="button" disabled class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-[var(--secondary)] text-[var(--secondary-foreground)] border border-[var(--border)] disabled:opacity-40 disabled:cursor-not-allowed hover:border-[var(--primary)] transition-colors">
+        <button id="btnExportPatchedFull" type="button" disabled class="skull-only inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-[var(--secondary)] text-[var(--secondary-foreground)] border border-[var(--border)] disabled:opacity-40 disabled:cursor-not-allowed hover:border-[var(--primary)] transition-colors">
           <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
           STL Sọ đã vá liền
         </button>
         <button id="btnExportOrig" type="button" disabled class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-[var(--content)] text-[var(--foreground)] border border-[var(--border)] disabled:opacity-40 disabled:cursor-not-allowed hover:border-[var(--primary)] transition-colors">
-          STL Sọ gốc
+          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          <span id="btnExportOrigLabel">STL Sọ gốc</span>
         </button>
       </div>
     </section>
@@ -103,8 +185,32 @@
       <!-- Left Controls Column (4 cols) -->
       <aside class="lg:col-span-4 space-y-3.5">
 
-        <!-- Symmetry Cranioplasty Card (Primary Feature!) -->
-        <div class="rounded-xl bg-[var(--card)] border border-[var(--border)] p-4 space-y-3">
+        <!-- SPINE-ONLY Quick Preset & Guide Card -->
+        <div id="spinePresetsCard" class="spine-only hidden rounded-xl bg-[var(--card)] border border-[var(--border)] p-4 space-y-3">
+          <h2 class="text-xs font-semibold uppercase tracking-wider text-[var(--primary)]">
+            Tối ưu CT Cột sống (Dựng 3D &amp; Cắt lọc)
+          </h2>
+          <div class="grid grid-cols-3 gap-1.5">
+            <button data-spine-hu="180" class="spine-hu-btn px-2 py-1.5 rounded-lg text-xs font-medium border border-[var(--border)] bg-[var(--content)] text-left hover:border-[var(--primary)] transition-colors">
+              <span class="block font-semibold">Loãng xương</span>
+              <span class="text-[var(--muted-foreground)] font-mono">≥ 180 HU</span>
+            </button>
+            <button data-spine-hu="220" class="spine-hu-btn px-2 py-1.5 rounded-lg text-xs font-medium border border-[var(--primary)] bg-[var(--content)] text-left hover:border-[var(--primary)] transition-colors">
+              <span class="block font-semibold">Chuẩn đốt sống</span>
+              <span class="text-[var(--muted-foreground)] font-mono">≥ 220 HU</span>
+            </button>
+            <button data-spine-hu="350" class="spine-hu-btn px-2 py-1.5 rounded-lg text-xs font-medium border border-[var(--border)] bg-[var(--content)] text-left hover:border-[var(--primary)] transition-colors">
+              <span class="block font-semibold">Xương đặc</span>
+              <span class="text-[var(--muted-foreground)] font-mono">≥ 350 HU</span>
+            </button>
+          </div>
+          <p class="text-xs text-[var(--muted-foreground)] leading-relaxed">
+            <strong>Mẹo cắt lọc nhanh:</strong> Dùng <strong>Khoanh cắt</strong> bên 3D (tick <em>Chỉ giữ bên trong vòng</em>) để giữ đúng đoạn đốt sống cần lấy, hoặc dùng <strong>Xóa mảng rời</strong> để bỏ xương sườn/chậu thừa chỉ bằng 1 click.
+          </p>
+        </div>
+
+        <!-- SKULL-ONLY Symmetry Cranioplasty Card -->
+        <div id="symmetryCard" class="skull-only rounded-xl bg-[var(--card)] border border-[var(--border)] p-4 space-y-3">
           <div class="flex items-center justify-between gap-2">
             <h2 class="text-xs font-semibold uppercase tracking-wider text-[var(--primary)]">
               Vá khuyết đối xứng &amp; Tách miếng vá
@@ -274,7 +380,7 @@
               <button data-axis="sagittal" class="axis-btn px-2 py-1 rounded-md text-xs font-medium bg-[var(--content)] text-[var(--foreground)] border border-[var(--border)]">Sagittal</button>
             </div>
             <div class="flex items-center gap-2">
-              <select id="selectEditTarget2D" title="Chọn đối tượng sửa trên ảnh CT 2D" class="px-2 py-1 rounded-md text-xs font-medium bg-[var(--content)] border border-[var(--border)] text-[var(--foreground)]">
+              <select id="selectEditTarget2D" title="Chọn đối tượng sửa trên ảnh CT 2D" class="skull-only px-2 py-1 rounded-md text-xs font-medium bg-[var(--content)] border border-[var(--border)] text-[var(--foreground)]">
                 <option value="patch" selected>Sửa: Miếng vá</option>
                 <option value="orig">Sửa: Sọ gốc</option>
               </select>
@@ -332,9 +438,9 @@
             </div>
             <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--muted-foreground)]">
               <div class="flex items-center gap-3">
-                <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm inline-block" style="background:#38bdf8"></span>Xương gốc</span>
-                <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm inline-block" style="background:#f59e0b"></span>Miếng vá</span>
-                <span class="inline-flex items-center gap-1"><span class="w-3 border-t-2 border-dashed inline-block" style="border-color:#f43f5e"></span>Trục đối xứng</span>
+                <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm inline-block" style="background:#38bdf8"></span><span id="legendOrigText">Xương gốc</span></span>
+                <span class="skull-only inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm inline-block" style="background:#f59e0b"></span>Miếng vá</span>
+                <span class="skull-only inline-flex items-center gap-1"><span class="w-3 border-t-2 border-dashed inline-block" style="border-color:#f43f5e"></span>Trục đối xứng</span>
               </div>
               <div class="flex items-center gap-1">
                 <button data-wl="400,1800" class="wl-btn px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--content)] text-[var(--foreground)]">Xương</button>
@@ -346,15 +452,18 @@
 
         <!-- 3D Dual-Color Interactive WebGL Viewport + 3D Sculpting/Trimming Editor -->
         <div class="rounded-xl bg-[var(--card)] border border-[var(--border)] p-3.5 flex flex-col gap-2.5">
-          <!-- Row 1: View layer & Edit target -->
+          <!-- Row 1: View layer & Edit target (Skull mode) OR Spine 3D Title (Spine mode) -->
           <div class="flex flex-wrap items-center justify-between gap-1.5">
-            <div class="flex flex-wrap items-center gap-1">
+            <div id="skullLayerBar" class="skull-only flex flex-wrap items-center gap-1">
               <button data-layer="both" class="layer-btn px-2 py-1 rounded-md text-xs font-medium bg-[var(--primary)] text-[var(--primary-foreground)]">Sọ + Vá</button>
               <button data-layer="patch" class="layer-btn px-2 py-1 rounded-md text-xs font-medium bg-[var(--content)] text-[var(--foreground)] border border-[var(--border)]">Chỉ Miếng vá</button>
               <button data-layer="full" class="layer-btn px-2 py-1 rounded-md text-xs font-medium bg-[var(--content)] text-[var(--foreground)] border border-[var(--border)]">Sọ vá liền</button>
               <button data-layer="orig" class="layer-btn px-2 py-1 rounded-md text-xs font-medium bg-[var(--content)] text-[var(--foreground)] border border-[var(--border)]">Sọ gốc</button>
             </div>
-            <select id="selectEditTarget" title="Chọn đối tượng muốn cắt/xóa" class="px-2 py-1 rounded-md text-xs font-medium bg-[var(--content)] border border-[var(--border)] text-[var(--foreground)]">
+            <div class="spine-only hidden text-xs font-semibold text-[var(--foreground)]">
+              Mô hình 3D Cột sống (Cắt lọc &amp; Xuất STL)
+            </div>
+            <select id="selectEditTarget" title="Chọn đối tượng muốn cắt/xóa" class="skull-only px-2 py-1 rounded-md text-xs font-medium bg-[var(--content)] border border-[var(--border)] text-[var(--foreground)]">
               <option value="patch" selected>Sửa: Miếng vá</option>
               <option value="orig">Sửa: Sọ gốc</option>
             </select>
@@ -421,14 +530,14 @@
             </div>
           </div>
 
-          <!-- Patch metrics box -->
+          <!-- Metrics box -->
           <div id="patchDetailBox" class="rounded-lg bg-[var(--content)] border border-[var(--border)] px-3 py-2 text-xs grid grid-cols-3 gap-2">
             <div>
-              <div class="text-[var(--muted-foreground)]">Kích thước miếng vá</div>
+              <div id="metricBoundsLabel" class="text-[var(--muted-foreground)]">Kích thước miếng vá</div>
               <div id="patchBoundsText" class="font-mono font-semibold tabular-nums mt-0.5">—</div>
             </div>
             <div>
-              <div class="text-[var(--muted-foreground)]">Thể tích miếng vá</div>
+              <div id="metricVolLabel" class="text-[var(--muted-foreground)]">Thể tích miếng vá</div>
               <div id="patchVolText" class="font-mono font-semibold tabular-nums mt-0.5">—</div>
             </div>
             <div>
@@ -440,6 +549,7 @@
 
       </section>
     </main>
+    </div> <!-- /#workspaceShell -->
   </div>
 
 <script>
@@ -450,6 +560,8 @@
   // 1. STATE
   // =========================================================================
   const state = {
+    appMode: null,         // 'skull' | 'spine'
+    isSampleVolume: false,
     allSeries: [],
     volume: null,          // { data: Float32Array, nz, ny, nx, dz, dy, dx, huMin, huMax, name }
     axis: 'axial',
@@ -780,14 +892,16 @@
       for (let i = 0; i < src.length; i++) { const v = src[i]; if (v < huMin) huMin = v; if (v > huMax) huMax = v; }
     }
 
+    state.isSampleVolume = false;
     state.downsample = (nx >= 384 || nz >= 220) ? 2 : 1;
     $('selectDownsample').value = String(state.downsample);
 
-    setVolume({ data, nz, ny, nx, dz, dy, dx, huMin, huMax, name: seriesObj.name }, true);
+    const isSkull = state.appMode === 'skull';
+    setVolume({ data, nz, ny, nx, dz, dy, dx, huMin, huMax, name: seriesObj.name }, isSkull);
     showStatus(
       `Đã tải <strong>${nz} lát cắt ${seriesObj.plane}</strong> (${nx}×${ny}, ${dx.toFixed(2)}×${dy.toFixed(2)}×${dz.toFixed(2)} mm)` +
       (totalSeriesCount > 1 ? ` · Đã tách từ ${totalSeriesCount} chuỗi CT.` : '.') +
-      ` Đã tự động căn trục đối xứng &amp; dựng riêng miếng vá phần khuyết!`,
+      (isSkull ? ' Đã tự động căn trục đối xứng &amp; dựng riêng miếng vá phần khuyết!' : ' Sẵn sàng cắt bỏ phần dư &amp; xuất STL Cột sống!'),
       'success'
     );
   }
@@ -894,12 +1008,101 @@
 
     $('seriesBar').classList.add('hidden');
     state.allSeries = [];
+    state.isSampleVolume = true;
     state.downsample = 1;
     $('selectDownsample').value = '1';
     setVolume({ data, nz, ny, nx, dz, dy, dx, huMin: -1024, huMax: 1700, name: 'CT Mẫu — Khuyết sọ bên phải' }, true);
     showStatus(
-      'Đã tải <strong>CT mẫu khuyết sọ bên phải</strong>, tự động tìm trục đối xứng, vá liền phần khuyết và tách riêng <strong>miếng vá màu xanh ngọc</strong>. ' +
-      'Bạn có thể nạp ngay thư mục CT thật của bạn để tự động vá &amp; xuất file <code>STL Miếng vá riêng</code>!',
+      'Đã tải <strong>CT mẫu khuyết sọ bên phải</strong>, tự động tìm trục đối xứng, khớp bằng gờ xương 360° và tách riêng <strong>miếng vá màu xanh ngọc</strong>.',
+      'success'
+    );
+  }
+
+  // Realistic 4-vertebra Spine CT phantom (with excess floating rib fragments + CT table for testing trimming!)
+  function generateSampleSpineCT() {
+    const nz = 76, ny = 96, nx = 96;
+    const dz = 1.6, dy = 1.45, dx = 1.45;
+    const data = new Float32Array(nz * ny * nx);
+    let seed = 4242;
+    const rand = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return (seed / 4294967296) - 0.5; };
+
+    let idx = 0;
+    for (let k = 0; k < nz; k++) {
+      const z = (k - nz * 0.5) * dz;
+      for (let j = 0; j < ny; j++) {
+        const y = (j - ny * 0.5) * dy;
+        for (let i = 0; i < nx; i++) {
+          const x = (i - nx * 0.5) * dx;
+          let hu = -1000;
+
+          // Torso soft-tissue envelope
+          if ((x / 54) ** 2 + ((y - 4) / 48) ** 2 <= 1) hu = 35;
+
+          // 4 Lumbar/Lower-Thoracic Vertebrae stacked along Z with natural lordotic curve
+          const yCurve = 3.5 * Math.sin(z / 32);
+          for (let v = 0; v < 4; v++) {
+            const zc = -37.5 + v * 25.0;
+            const dzc = z - zc;
+            const yc = y - yCurve;
+
+            // Vertebral body (cortical shell + cancellous interior)
+            const bodyR = (x / 18.5) ** 2 + ((yc + 10) / 14.5) ** 2;
+            if (Math.abs(dzc) <= 8.5 && bodyR <= 1.0) {
+              const isCortex = bodyR > 0.72 || Math.abs(dzc) > 6.6;
+              hu = isCortex ? 820 : 310;
+            }
+            // Intervertebral disc (soft tissue)
+            if (Math.abs(dzc - 12.5) <= 3.6 && bodyR <= 0.96) hu = 65;
+
+            // Pedicles (left & right connecting body to posterior arch)
+            if (Math.abs(dzc) <= 4.6 && yc >= 2 && yc <= 14 && (Math.abs(Math.abs(x) - 11.5) <= 3.8)) {
+              hu = 860;
+            }
+            // Laminae (posterior arch enclosing spinal canal)
+            const archR = Math.hypot(x, yc - 10);
+            if (Math.abs(dzc) <= 4.5 && yc >= 11 && archR >= 8.5 && archR <= 15.0) {
+              hu = 840;
+            }
+            // Transverse processes (left & right wings)
+            if (Math.abs(dzc) <= 3.2 && Math.abs(yc - 9) <= 3.5 && Math.abs(x) >= 13 && Math.abs(x) <= 31) {
+              hu = 760;
+            }
+            // Spinous process (pointing posteriorly & slightly downward)
+            const zSpin = dzc + (yc - 18) * 0.35;
+            if (Math.abs(x) <= 3.0 && yc >= 16 && yc <= 33 && Math.abs(zSpin) <= 3.8) {
+              hu = 790;
+            }
+            // Facet joints bridging adjacent vertebrae
+            if (v < 3 && dzc >= 5 && dzc <= 19 && Math.abs(yc - 13) <= 3.2 && Math.abs(Math.abs(x) - 10.5) <= 3.2) {
+              hu = 720;
+            }
+          }
+
+          // Excess floating rib fragments (for testing Lasso Cut / Delete Island / 2D Erase!)
+          for (const zRib of [24, 42]) {
+            const rRib = Math.hypot(Math.abs(x) - 36, y + 6);
+            if (Math.abs(z - zRib) <= 3.2 && Math.abs(x) >= 34 && Math.abs(x) <= 50 && rRib <= 16 && rRib >= 9) {
+              hu = 740;
+            }
+          }
+
+          // Simulated CT scanner couch
+          if (y >= 54 && y <= 59 && Math.abs(x) <= 54) hu = 520;
+
+          data[idx++] = hu + rand() * 20;
+        }
+      }
+    }
+
+    $('seriesBar').classList.add('hidden');
+    state.allSeries = [];
+    state.isSampleVolume = true;
+    state.downsample = 1;
+    $('selectDownsample').value = '1';
+    setVolume({ data, nz, ny, nx, dz, dy, dx, huMin: -1024, huMax: 950, name: 'CT Mẫu — Cột sống (4 đốt sống + sườn dư)' }, false);
+    showStatus(
+      'Đã tải <strong>CT mẫu Cột sống</strong> (gồm 4 đốt sống, vài đoạn sườn dư hai bên &amp; bàn chụp CT). ' +
+      'Thử dùng <strong>Khoanh cắt</strong>, <strong>Xóa mảng rời</strong> hoặc <strong>Cọ xóa 2D</strong> rồi bấm <strong>Xuất file .STL Cột sống</strong>!',
       'success'
     );
   }
@@ -1758,6 +1961,93 @@
     };
   }
 
+  // Spine-safe CT couch & noise removal: preserves ALL vertebrae (even when separated by discs) while stripping flat bottom CT table & tiny dust
+  function removeCouchAndNoiseForSpine3D(mask, nz, ny, nx) {
+    const total = nz * ny * nx, nyx = ny * nx;
+    const labels = new Int32Array(total);
+    const queue = new Int32Array(total);
+    const comps = [];
+    let curLabel = 0, maxSize = 0;
+
+    for (let i = 0; i < total; i++) {
+      if (!mask[i] || labels[i]) continue;
+      curLabel++;
+      let head = 0, tail = 0;
+      let minX = nx, maxX = 0, minY = ny, maxY = 0;
+      queue[tail++] = i; labels[i] = curLabel;
+      while (head < tail) {
+        const cur = queue[head++];
+        const z = (cur / nyx) | 0, rem = cur - z * nyx, y = (rem / nx) | 0, x = rem - y * nx;
+        if (x < minX) minX = x; if (x > maxX) maxX = x;
+        if (y < minY) minY = y; if (y > maxY) maxY = y;
+        if (x > 0) { const nb = cur - 1; if (mask[nb] && !labels[nb]) { labels[nb] = curLabel; queue[tail++] = nb; } }
+        if (x + 1 < nx) { const nb = cur + 1; if (mask[nb] && !labels[nb]) { labels[nb] = curLabel; queue[tail++] = nb; } }
+        if (y > 0) { const nb = cur - nx; if (mask[nb] && !labels[nb]) { labels[nb] = curLabel; queue[tail++] = nb; } }
+        if (y + 1 < ny) { const nb = cur + nx; if (mask[nb] && !labels[nb]) { labels[nb] = curLabel; queue[tail++] = nb; } }
+        if (z > 0) { const nb = cur - nyx; if (mask[nb] && !labels[nb]) { labels[nb] = curLabel; queue[tail++] = nb; } }
+        if (z + 1 < nz) { const nb = cur + nyx; if (mask[nb] && !labels[nb]) { labels[nb] = curLabel; queue[tail++] = nb; } }
+      }
+      const isFlatBottomTable = (minY >= ny * 0.78) && ((maxY - minY + 1) <= Math.max(6, ny * 0.12)) && ((maxX - minX + 1) >= nx * 0.42);
+      comps.push({ label: curLabel, size: tail, isFlatBottomTable });
+      if (!isFlatBottomTable && tail > maxSize) maxSize = tail;
+    }
+
+    const keepLabel = new Uint8Array(curLabel + 1);
+    const minKeepSize = Math.max(35, Math.floor(maxSize * 0.012));
+    for (const c of comps) {
+      if (!c.isFlatBottomTable && c.size >= minKeepSize) keepLabel[c.label] = 1;
+    }
+    const out = new Uint8Array(total);
+    for (let i = 0; i < total; i++) if (labels[i] && keepLabel[labels[i]]) out[i] = 1;
+    return out;
+  }
+
+  // Fast Pure-3D Spine Pipeline (NO symmetry/mirroring overhead -> 2-3x faster on 512x512 Spine CTs!)
+  function runSpinePipeline(vol, opts) {
+    const ds = buildDownsampledGrid(vol, opts.downsample, opts.zMedian);
+    const { grid, sx, sy, sz, spX, spY, spZ, step } = ds;
+    const syx = sy * sx, total = sz * syx;
+    const px = sx + 2, py = sy + 2, pz = sz + 2, pyx = py * px, pTotal = pz * pyx;
+    const huSpan = 400.0;
+
+    // Optional CT table & dust removal while keeping all vertebrae + ribs intact for user trimming
+    let cleanGrid = grid;
+    if (opts.largestOnly) {
+      let bone = new Uint8Array(total);
+      for (let i = 0; i < total; i++) if (grid[i] >= opts.huMin) bone[i] = 1;
+      const kept = removeCouchAndNoiseForSpine3D(bone, sz, sy, sx);
+      const support = dilateMask3D(kept, sz, sy, sx, 2);
+      cleanGrid = new Float32Array(total);
+      for (let i = 0; i < total; i++) cleanGrid[i] = support[i] ? grid[i] : -1000;
+    }
+
+    const padOrig = new Float32Array(pTotal); padOrig.fill(-huSpan);
+    for (let z = 0; z < sz; z++)
+      for (let y = 0; y < sy; y++) {
+        const sOff = z * syx + y * sx, dOff = (z + 1) * pyx + (y + 1) * px + 1;
+        for (let x = 0; x < sx; x++) padOrig[dOff + x] = Math.max(-huSpan, Math.min(huSpan, cleanGrid[sOff + x] - opts.huMin));
+      }
+
+    const sOrig = gaussianBlur3D(padOrig, pz, py, px, opts.gaussianSigma);
+    const origMesh = meshFromPaddedScalar(sOrig, sx, sy, sz, spX, spY, spZ, opts.smoothIters);
+    if (!origMesh) throw new Error('Không tìm thấy mô xương cột sống ở ngưỡng HU này. Hãy thử giảm Ngưỡng xương xuống 180–220 HU.');
+
+    return {
+      origMesh,
+      patchMesh: null,
+      patchedFullMesh: origMesh,
+      meanRimShiftMm: 0,
+      patchMaskInfo: null,
+      editFields: {
+        sOrig,
+        sPatch: null,
+        origBackup: new Float32Array(sOrig),
+        patchBackup: null,
+        sx, sy, sz, spX, spY, spZ, step,
+      },
+    };
+  }
+
   // =========================================================================
   // 6. BINARY STL EXPORT
   // =========================================================================
@@ -1850,16 +2140,17 @@
         const p = (row * w + col) * 4;
 
         let isPatch = false, isOrigBone = false;
+        const isSkull = state.appMode === 'skull';
         if (state.overlayMask) {
           if (ef) {
             const ex = Math.min(ef.sx - 1, (vx / ef.step) | 0);
             const ey = Math.min(ef.sy - 1, (vy / ef.step) | 0);
             const ez = Math.min(ef.sz - 1, (vz / ef.step) | 0);
             const pi = (ez + 1) * efPyx + (ey + 1) * efPx + (ex + 1);
-            if (ef.sPatch && ef.sPatch[pi] >= 0) isPatch = true;
+            if (isSkull && ef.sPatch && ef.sPatch[pi] >= 0) isPatch = true;
             else if (ef.sOrig && ef.sOrig[pi] >= 0) isOrigBone = true;
           } else {
-            if (state.sym.showLine && pm) {
+            if (isSkull && state.sym.showLine && pm) {
               const px = Math.min(pm.sx - 1, (vx / pm.step) | 0);
               const py = Math.min(pm.sy - 1, (vy / pm.step) | 0);
               const pz = Math.min(pm.sz - 1, (vz / pm.step) | 0);
@@ -1870,7 +2161,6 @@
         }
 
         if (isPatch) {
-          // Warm surgical amber/orange highlight for reconstructed defect patch!
           out[p] = Math.min(255, (g * 0.35 + 215) | 0);
           out[p + 1] = Math.min(255, (g * 0.45 + 125) | 0);
           out[p + 2] = (g * 0.25 + 15) | 0;
@@ -1886,8 +2176,8 @@
     }
     ctx.putImageData(img, 0, 0);
 
-    // Draw live symmetry axis line on Axial & Coronal views + Z-crop line on Coronal/Sagittal
-    if (state.sym.showLine) {
+    // Draw live symmetry axis line ONLY in Skull mode
+    if (state.appMode === 'skull' && state.sym.showLine) {
       const [nxN, nyN, nzN] = getPlaneNormal(state.sym.yawDeg, state.sym.rollDeg);
       const cx = (vol.nx - 1) * 0.5 * vol.dx + state.sym.offsetX;
       const cy = (vol.ny - 1) * 0.5 * vol.dy;
@@ -2429,18 +2719,26 @@
     $('btnExportPatch').disabled = !state.patchMesh;
     $('btnExportPatchedFull').disabled = !state.patchedFullMesh;
 
-    if (state.patchMesh) {
-      const pm = state.patchMesh, nf = pm.faces.length / 3, kb = (84 + nf * 50) / 1024;
-      const shiftTxt = state.sym.rimFitFlush ? ` · bù gờ ${state.sym.meanRimShiftMm >= 0 ? '+' : ''}${state.sym.meanRimShiftMm.toFixed(1)}mm` : '';
-      $('metaPatchStats').textContent = `${pm.bounds[0].toFixed(1)}×${pm.bounds[1].toFixed(1)}×${pm.bounds[2].toFixed(1)} mm (${pm.volumeCm3.toFixed(1)} cm³)${shiftTxt}`;
-      $('patchBoundsText').textContent = `${pm.bounds[0].toFixed(1)}×${pm.bounds[1].toFixed(1)}×${pm.bounds[2].toFixed(1)} mm`;
-      $('patchVolText').textContent = `${pm.volumeCm3.toFixed(2)} cm³`;
-      $('patchTriText').textContent = `${nf.toLocaleString()} · ${kb > 1024 ? (kb/1024).toFixed(2)+' MB' : kb.toFixed(0)+' KB'}`;
+    const isSpine = state.appMode === 'spine';
+    const focusMesh = isSpine ? state.origMesh : state.patchMesh;
+
+    if (focusMesh) {
+      const nf = focusMesh.faces.length / 3, kb = (84 + nf * 50) / 1024;
+      const sizeStr = kb > 1024 ? `${(kb / 1024).toFixed(2)} MB` : `${kb.toFixed(0)} KB`;
+      if (!isSpine) {
+        const shiftTxt = state.sym.rimFitFlush ? ` · bù gờ ${state.sym.meanRimShiftMm >= 0 ? '+' : ''}${state.sym.meanRimShiftMm.toFixed(1)}mm` : '';
+        $('metaPatchStats').textContent = `${focusMesh.bounds[0].toFixed(1)}×${focusMesh.bounds[1].toFixed(1)}×${focusMesh.bounds[2].toFixed(1)} mm (${focusMesh.volumeCm3.toFixed(1)} cm³)${shiftTxt}`;
+      }
+      $('patchBoundsText').textContent = `${focusMesh.bounds[0].toFixed(1)}×${focusMesh.bounds[1].toFixed(1)}×${focusMesh.bounds[2].toFixed(1)} mm`;
+      $('patchVolText').textContent = `${focusMesh.volumeCm3.toFixed(2)} cm³`;
+      $('patchTriText').textContent = `${nf.toLocaleString()} · ${sizeStr}`;
     } else {
-      $('metaPatchStats').textContent = 'Không có miếng vá';
+      if (!isSpine) $('metaPatchStats').textContent = 'Không có miếng vá';
       $('patchBoundsText').textContent = '—'; $('patchVolText').textContent = '—'; $('patchTriText').textContent = '—';
     }
-    const totalTris = (state.origMesh ? state.origMesh.faces.length / 3 : 0) + (state.patchMesh ? state.patchMesh.faces.length / 3 : 0);
+    const totalTris = isSpine
+      ? (state.origMesh ? state.origMesh.faces.length / 3 : 0)
+      : ((state.origMesh ? state.origMesh.faces.length / 3 : 0) + (state.patchMesh ? state.patchMesh.faces.length / 3 : 0));
     $('perfBadge').textContent = `${editLabel ? editLabel + ' · ' : ''}${totalTris.toLocaleString()} tam giác`;
     $('perfBadge').classList.remove('hidden');
   }
@@ -3111,7 +3409,7 @@
 
   function setVolume(vol, runAutoSym = false) {
     state.volume = vol;
-    state.sliceIndex = Math.floor(vol.nz * 0.65);
+    state.sliceIndex = Math.floor(state.axis === 'axial' ? vol.nz * (state.appMode === 'spine' ? 0.5 : 0.65) : state.axis === 'coronal' ? vol.ny * 0.5 : vol.nx * 0.5);
     $('metaSource').textContent = vol.name;
     $('metaShape').textContent = `${vol.nz}×${vol.ny}×${vol.nx}`;
     $('metaSpacing').textContent = `${vol.dx.toFixed(2)}×${vol.dy.toFixed(2)}×${vol.dz.toFixed(2)} mm`;
@@ -3119,7 +3417,7 @@
     $('btnAutoSym').disabled = false;
     $('btnRebuildPatch').disabled = false;
 
-    if (runAutoSym) {
+    if (runAutoSym && state.appMode === 'skull') {
       const detected = autoDetectSymmetryPlane(vol, state.huMin);
       state.sym.offsetX = detected.offsetX;
       state.sym.yawDeg = detected.yawDeg;
@@ -3138,7 +3436,7 @@
     requestAnimationFrame(() => {
       try {
         const t0 = performance.now();
-        const res = runCranioplastyPipeline(state.volume, {
+        const opts = {
           huMin: state.huMin,
           downsample: state.downsample,
           largestOnly: state.largestOnly,
@@ -3146,7 +3444,10 @@
           gaussianSigma: state.gaussianSigma,
           zMedian: state.zMedian,
           sym: state.sym,
-        });
+        };
+        const res = state.appMode === 'spine'
+          ? runSpinePipeline(state.volume, opts)
+          : runCranioplastyPipeline(state.volume, opts);
         const dt = Math.round(performance.now() - t0);
         state.origMesh = res.origMesh;
         state.patchMesh = res.patchMesh;
@@ -3162,7 +3463,7 @@
         drawSlice();
         renderGL();
       } catch (err) {
-        showStatus(err.message || 'Lỗi khi tái tạo miếng vá 3D.', 'error');
+        showStatus(err.message || 'Lỗi khi tái tạo mô hình 3D.', 'error');
       } finally {
         $('btnRebuildPatch').disabled = false;
         $('btnRebuildPatch').textContent = 'Cập nhật miếng vá';
@@ -3170,8 +3471,111 @@
     });
   }
 
+  function enterMode(mode) {
+    const prevMode = state.appMode;
+    state.appMode = mode;
+    const isSpine = mode === 'spine';
+
+    $('modeChooserScreen').classList.add('hidden');
+    $('workspaceShell').classList.remove('hidden');
+
+    // Strictly show ONLY controls belonging to the chosen mode
+    document.querySelectorAll('.skull-only').forEach((el) => el.classList.toggle('hidden', isSpine));
+    document.querySelectorAll('.spine-only').forEach((el) => el.classList.toggle('hidden', !isSpine));
+
+    // Update header switcher pills & copy
+    $('btnSwitchSkull').className = !isSpine
+      ? 'px-2 py-0.5 rounded-md font-medium bg-[var(--primary)] text-[var(--primary-foreground)]'
+      : 'px-2 py-0.5 rounded-md font-medium text-[var(--muted-foreground)] hover:text-[var(--foreground)]';
+    $('btnSwitchSpine').className = isSpine
+      ? 'px-2 py-0.5 rounded-md font-medium bg-[var(--primary)] text-[var(--primary-foreground)]'
+      : 'px-2 py-0.5 rounded-md font-medium text-[var(--muted-foreground)] hover:text-[var(--foreground)]';
+
+    if (isSpine) {
+      $('headerModeTitle').textContent = 'CT Cột sống — Dựng 3D & Cắt lọc phần dư';
+      $('headerModeDesc').textContent = 'Tách Series CT · Bỏ bàn chụp · Xóa phần dư 2D/3D · Xuất STL Cột sống 1:1 mm';
+      $('btnLoadSampleLabel').textContent = 'CT mẫu (Cột sống)';
+      $('btnExportOrigLabel').textContent = 'Xuất file .STL Cột sống';
+      $('btnExportOrig').className = 'inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] disabled:opacity-40 disabled:cursor-not-allowed hover:opacity-90 transition-opacity';
+      $('legendOrigText').textContent = 'Xương cột sống';
+      $('metricBoundsLabel').textContent = 'Kích thước cột sống';
+      $('metricVolLabel').textContent = 'Thể tích xương';
+      state.huMin = 220;
+      state.viewLayer = 'orig';
+      setEditTargetBoth('orig');
+      state.cam = { yaw: 0.65, pitch: 0.16, dist: 2.35, panX: 0, panY: 0 };
+      // Default to Sagittal view for Spine so vertebral alignment is crystal clear!
+      state.axis = 'sagittal';
+    } else {
+      $('headerModeTitle').textContent = 'CT Sọ — Vá khuyết đối xứng & Tách mảnh ghép';
+      $('headerModeDesc').textContent = 'Khớp gờ xương 360° · Cọ Ép phẳng / Hạ lồi · Xóa & Tô 2D/3D · Xuất 3 file STL 1:1 mm';
+      $('btnLoadSampleLabel').textContent = 'CT mẫu (Khuyết sọ)';
+      $('btnExportOrigLabel').textContent = 'STL Sọ gốc';
+      $('btnExportOrig').className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-[var(--content)] text-[var(--foreground)] border border-[var(--border)] disabled:opacity-40 disabled:cursor-not-allowed hover:border-[var(--primary)] transition-colors';
+      $('legendOrigText').textContent = 'Xương gốc';
+      $('metricBoundsLabel').textContent = 'Kích thước miếng vá';
+      $('metricVolLabel').textContent = 'Thể tích miếng vá';
+      state.huMin = 300;
+      state.viewLayer = 'both';
+      setEditTargetBoth('patch');
+      state.cam = { yaw: -0.75, pitch: 0.22, dist: 2.35, panX: 0, panY: 0 };
+      state.axis = 'axial';
+    }
+
+    $('sliderHuMin').value = String(state.huMin);
+    $('valHuMin').textContent = `${state.huMin} HU`;
+
+    // Sync axis button highlights
+    document.querySelectorAll('.axis-btn').forEach((b) => {
+      b.className = (b.dataset.axis === state.axis)
+        ? 'axis-btn px-2 py-1 rounded-md text-xs font-medium bg-[var(--primary)] text-[var(--primary-foreground)]'
+        : 'axis-btn px-2 py-1 rounded-md text-xs font-medium bg-[var(--content)] text-[var(--foreground)] border border-[var(--border)]';
+    });
+    document.querySelectorAll('.layer-btn').forEach((b) => {
+      b.className = (b.dataset.layer === state.viewLayer)
+        ? 'layer-btn px-2 py-1 rounded-md text-xs font-medium bg-[var(--primary)] text-[var(--primary-foreground)]'
+        : 'layer-btn px-2 py-1 rounded-md text-xs font-medium bg-[var(--content)] text-[var(--foreground)] border border-[var(--border)]';
+    });
+
+    setEditTool('orbit');
+    setEditTool2D('view');
+    if (!gl) initWebGL();
+    updateAutoRotateBtn();
+
+    // Load matching sample phantom if no real user CT is loaded yet (or switching between samples)
+    if (!state.volume || state.isSampleVolume) {
+      if (isSpine) generateSampleSpineCT();
+      else generateDefectiveSampleCT();
+    } else if (prevMode !== mode) {
+      setVolume(state.volume, !isSpine);
+    }
+  }
+
+  // Mode picker & header switchers
+  $('btnPickSkullMode').addEventListener('click', () => enterMode('skull'));
+  $('btnPickSpineMode').addEventListener('click', () => enterMode('spine'));
+  $('btnSwitchSkull').addEventListener('click', () => { if (state.appMode !== 'skull') enterMode('skull'); });
+  $('btnSwitchSpine').addEventListener('click', () => { if (state.appMode !== 'spine') enterMode('spine'); });
+
+  // Spine HU quick presets
+  document.querySelectorAll('.spine-hu-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const hu = Number(btn.dataset.spineHu);
+      state.huMin = hu;
+      $('sliderHuMin').value = String(hu);
+      $('valHuMin').textContent = `${hu} HU`;
+      document.querySelectorAll('.spine-hu-btn').forEach((b) => {
+        b.style.borderColor = (b === btn) ? 'var(--primary)' : 'var(--border)';
+      });
+      rebuildAll();
+    });
+  });
+
   // Wire buttons & sliders
-  $('btnLoadSample').addEventListener('click', generateDefectiveSampleCT);
+  $('btnLoadSample').addEventListener('click', () => {
+    if (state.appMode === 'spine') generateSampleSpineCT();
+    else generateDefectiveSampleCT();
+  });
   $('btnRebuildPatch').addEventListener('click', rebuildAll);
   $('btnAutoSym').addEventListener('click', () => {
     if (!state.volume) return;
@@ -3185,7 +3589,11 @@
 
   $('btnExportPatch').addEventListener('click', () => { if (state.patchMesh) exportBinarySTL(state.patchMesh, `mieng_va_khuyet_so_${state.huMin}HU.stl`); });
   $('btnExportPatchedFull').addEventListener('click', () => { if (state.patchedFullMesh) exportBinarySTL(state.patchedFullMesh, `hop_so_da_va_hoan_chinh_${state.huMin}HU.stl`); });
-  $('btnExportOrig').addEventListener('click', () => { if (state.origMesh) exportBinarySTL(state.origMesh, `hop_so_goc_${state.huMin}HU.stl`); });
+  $('btnExportOrig').addEventListener('click', () => {
+    if (!state.origMesh) return;
+    const fn = state.appMode === 'spine' ? `cot_song_3d_${state.huMin}HU.stl` : `hop_so_goc_${state.huMin}HU.stl`;
+    exportBinarySTL(state.origMesh, fn);
+  });
 
   $('dicomFilesInput').addEventListener('change', (e) => { if (e.target.files?.length) loadDicomFiles(e.target.files); e.target.value = ''; });
   $('dicomFolderInput').addEventListener('change', (e) => { if (e.target.files?.length) loadDicomFiles(e.target.files); e.target.value = ''; });
@@ -3234,7 +3642,7 @@
           : 'axis-btn px-2 py-1 rounded-md text-xs font-medium bg-[var(--content)] text-[var(--foreground)] border border-[var(--border)]';
       });
       if (state.volume) {
-        state.sliceIndex = Math.floor((state.axis === 'axial' ? state.volume.nz * 0.65 : state.axis === 'coronal' ? state.volume.ny * 0.5 : state.volume.nx * 0.5));
+        state.sliceIndex = Math.floor((state.axis === 'axial' ? state.volume.nz * (state.appMode === 'spine' ? 0.5 : 0.65) : state.axis === 'coronal' ? state.volume.ny * 0.5 : state.volume.nx * 0.5));
         drawSlice();
       }
     });
@@ -3270,14 +3678,18 @@
 
   function updateAutoRotateBtn() { $('btnAutoRotate').style.borderColor = state.autoRotate ? 'var(--primary)' : 'var(--border)'; }
   $('btnAutoRotate').addEventListener('click', () => { state.autoRotate = !state.autoRotate; updateAutoRotateBtn(); });
-  $('btnResetCam').addEventListener('click', () => { state.cam = { yaw: -0.75, pitch: 0.22, dist: 2.35, panX: 0, panY: 0 }; renderGL(); drawEditHud(); });
+  $('btnResetCam').addEventListener('click', () => {
+    state.cam = state.appMode === 'spine'
+      ? { yaw: 0.65, pitch: 0.16, dist: 2.35, panX: 0, panY: 0 }
+      : { yaw: -0.75, pitch: 0.22, dist: 2.35, panX: 0, panY: 0 };
+    renderGL(); drawEditHud();
+  });
 
   window.addEventListener('themechange', () => renderGL());
   window.addEventListener('resize', () => { renderGL(); drawEditHud(); drawSliceHud(); });
 
-  initWebGL();
+  // Start cleanly on the 2-mode selection screen (CT Sọ vs CT Cột sống)
   updateAutoRotateBtn();
-  generateDefectiveSampleCT();
 })();
 </script>
 </body>

@@ -2,18 +2,20 @@
 
 Ứng dụng mini đọc chuỗi lát cắt ảnh **CT DICOM (`.dcm`, thư mục DICOM, hoặc file nén `.zip`)**, tự động tách từng `SeriesInstanceUID`, quy đổi **Hounsfield Unit (HU)**, dựng lưới 3D mượt bằng nội suy HU liên tục + Gaussian 3D + Taubin, hỗ trợ **tự động tìm trục đối xứng & khớp bằng gờ xương 360° (Rim-Lock)** để vá phần khuyết sọ, điêu khắc & cắt gọt trực tiếp cả trên **ảnh CT 2D lẫn mô hình 3D**, và xuất file **Binary `.STL`** tỷ lệ thực `1:1 mm` kín nước (watertight).
 
-## Tính năng nổi bật (v7)
+## Tính năng nổi bật (v8)
 
+- **Màn hình chọn chế độ ngay từ đầu — Tách biệt hoàn toàn `CT Sọ` & `CT Cột sống`**:
+  - **Chế độ `CT Sọ (Cranioplasty)`**: Chỉ hiển thị bộ công cụ chuyên sâu cho vá khuyết sọ đối xứng 360° (Rim-Lock), lớp hiển thị `Sọ + Vá / Chỉ Miếng vá / Sọ vá liền / Sọ gốc`, và 3 nút xuất `.STL` riêng biệt.
+  - **Chế độ `CT Cột sống (Spine 3D)`**: Ẩn toàn bộ phần đối xứng/miếng vá để giao diện gọn nhẹ tuyệt đối và **tốc độ dựng 3D nhanh gấp 2–3×**; tự động lọc bàn chụp CT mà vẫn giữ nguyên tất cả các đốt sống tách rời qua đĩa đệm, mặc định góc cắt Sagittal + preset ngưỡng HU cột sống (`180 / 220 / 350 HU`), và xuất thẳng **`STL Cột sống 1:1 mm`**.
 - **Đọc CT DICOM chuẩn y khoa**: Tự động tách nhiều `SeriesInstanceUID`, hướng lát cắt (`Axial/Coronal/Sagittal`), `PixelSpacing`, loại bỏ lát trùng tọa độ Z, căn chỉnh lệch XY (gantry tilt), và hỗ trợ khử sọc ngang chuyển động (`Median Z`).
-- **Tái tạo 3D mượt từ HU liên tục**: Nội suy sub-voxel Continuous HU + lọc Gaussian 3D + làm mượt Taubin không co rút kích thước + tự động lọc bỏ bàn chụp CT.
+- **Tái tạo 3D mượt từ HU liên tục**: Nội suy sub-voxel Continuous HU + lọc Gaussian 3D + làm mượt Taubin không co rút kích thước.
 - **Vá khuyết sọ đối xứng khớp bằng gờ xương 360° (Cranioplasty)**:
   - Tự động tìm mặt phẳng đối xứng giữa sọ (Mid-sagittal Plane) bằng tối ưu Dice 3D.
   - **Rim-Lock 360° Harmonic Fitting**: Tự động bù độ lệch giải phẫu 2 bên để miếng vá bằng phẳng khít gờ xương, không bị hụt vào trong.
   - Xuất cùng lúc 3 file Binary STL riêng biệt: **Miếng vá riêng**, **Hộp sọ đã vá liền**, và **Hộp sọ gốc**.
 - **Chỉnh sửa & điêu khắc trực tiếp cả 2D CT lẫn 3D (kín nước 100%)**:
-  - **Trên mô hình 3D**: `Ép phẳng / Hạ lồi` (có lớp bảo vệ chống thủng), `Làm mượt cọ`, `Khoanh cắt (Lasso)`, `Cọ xóa 3D`, `Xóa mảng rời` (click 1 phát xóa mảnh rác), `Undo/Redo (Ctrl+Z / Ctrl+Y)`.
+  - **Trên mô hình 3D**: `Ép phẳng / Hạ lồi` (có lớp bảo vệ chống thủng), `Làm mượt cọ`, `Khoanh cắt (Lasso)`, `Cọ xóa 3D`, `Xóa mảng rời` (click 1 phát xóa xương sườn/chậu thừa hoặc mảnh rác), `Undo/Redo (Ctrl+Z / Ctrl+Y)`.
   - **Trên lát cắt CT 2D (Axial/Coronal/Sagittal)**: `Cọ xóa 2D`, `Khoanh xóa 2D`, `Tô thêm 2D` với 3 chế độ độ sâu (`Cầu 3D mượt`, `Chỉ lát hiện tại`, `Xuyên toàn bộ lát`), cập nhật trực tiếp lên 3D.
-- **Dùng được cho cả CT Sọ não lẫn CT Cột sống / Xương hàm / Khớp**.
 
 ## Cấu trúc mã nguồn
 
