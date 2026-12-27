@@ -1,0 +1,3284 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DICOM to STL Studio v3 — Vá khuyết sọ đối xứng &amp; Xuất mảnh ghép 3D</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    :root {
+      --background: #0b0f17; --content: #111827; --card: #141c2b; --border: #263248;
+      --foreground: #f1f5f9; --muted-foreground: #94a3b8; --primary: #0ea5e9;
+      --primary-foreground: #031522; --secondary: #1e293b; --secondary-foreground: #e2e8f0;
+      --success: #22c55e; --warning: #f59e0b; --error: #ef4444;
+    }
+    * { box-sizing: border-box; }
+    input[type="range"] { accent-color: var(--primary); }
+    .drop-active { outline: 2px dashed var(--primary); outline-offset: -4px; }
+    canvas { display: block; touch-action: none; }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-0">
+  <div id="appRoot" class="max-w-7xl mx-auto px-3 sm:px-5 py-4 space-y-4">
+
+    <!-- Header -->
+    <header class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[var(--border)]">
+      <div class="min-w-0">
+        <div class="flex items-center gap-2.5">
+          <div class="w-8 h-8 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] flex items-center justify-center shrink-0 font-bold text-sm">
+            3D
+          </div>
+          <div class="min-w-0">
+            <h1 class="text-base sm:text-lg font-semibold tracking-tight leading-tight truncate">
+              DICOM → STL Studio <span class="text-xs font-normal text-[var(--muted-foreground)]">v7 · Điêu khắc, Ép phẳng &amp; Cắt gọt 2D/3D</span>
+            </h1>
+            <p class="text-xs text-[var(--muted-foreground)] truncate">
+              Khớp gờ xương 360° · Cọ Ép phẳng / Hạ lồi không thủng · Xóa &amp; Tô 2D/3D · Xuất STL 1:1 mm
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <label for="dicomFilesInput" class="cursor-pointer inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-[var(--card)] border border-[var(--border)] hover:border-[var(--primary)] transition-colors">
+          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+          Chọn file .dcm
+          <input id="dicomFilesInput" type="file" multiple class="hidden" accept=".dcm,.dicom,application/dicom,*" />
+        </label>
+        <label for="dicomFolderInput" class="cursor-pointer inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-[var(--card)] border border-[var(--border)] hover:border-[var(--primary)] transition-colors">
+          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+          Chọn thư mục CT
+          <input id="dicomFolderInput" type="file" webkitdirectory directory multiple class="hidden" />
+        </label>
+        <button id="btnLoadSample" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-[var(--secondary)] text-[var(--secondary-foreground)] border border-[var(--border)] hover:opacity-90 transition-opacity">
+          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
+          CT mẫu (Khuyết sọ)
+        </button>
+      </div>
+    </header>
+
+    <!-- Status banner -->
+    <div id="statusBanner" class="hidden rounded-lg px-3.5 py-2.5 text-xs border border-[var(--border)] bg-[var(--card)] flex items-start justify-between gap-3">
+      <div id="statusText" class="leading-relaxed"></div>
+      <button id="btnCloseBanner" type="button" class="text-[var(--muted-foreground)] hover:text-[var(--foreground)] shrink-0">✕</button>
+    </div>
+
+    <!-- Series selector bar -->
+    <div id="seriesBar" class="hidden rounded-xl bg-[var(--card)] border border-[var(--primary)] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
+      <div class="text-xs">
+        <span class="font-semibold">Phát hiện nhiều chuỗi CT (Series):</span>
+        <span class="text-[var(--muted-foreground)]">Đã tự tách riêng để tránh xước sọc ngang.</span>
+      </div>
+      <select id="selectSeries" class="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-[var(--content)] border border-[var(--border)] text-[var(--foreground)] max-w-full"></select>
+    </div>
+
+    <!-- Export STL Action Bar (3 separate STL deliverables!) -->
+    <section class="rounded-xl bg-[var(--card)] border border-[var(--border)] p-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex flex-wrap items-center gap-x-5 gap-y-1 text-xs">
+        <div><span class="text-[var(--muted-foreground)]">Nguồn:</span> <strong id="metaSource" class="font-semibold">Chưa tải</strong></div>
+        <div><span class="text-[var(--muted-foreground)]">Lát cắt:</span> <span id="metaShape" class="font-mono font-semibold tabular-nums">—</span></div>
+        <div><span class="text-[var(--muted-foreground)]">Spacing:</span> <span id="metaSpacing" class="font-mono font-semibold tabular-nums">—</span></div>
+        <div><span class="text-[var(--muted-foreground)]">Miếng vá khuyết:</span> <span id="metaPatchStats" class="font-mono font-semibold tabular-nums text-[var(--primary)]">Chưa tạo</span></div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <button id="btnExportPatch" type="button" disabled class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] disabled:opacity-40 disabled:cursor-not-allowed hover:opacity-90 transition-opacity">
+          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          STL Miếng vá riêng
+        </button>
+        <button id="btnExportPatchedFull" type="button" disabled class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-[var(--secondary)] text-[var(--secondary-foreground)] border border-[var(--border)] disabled:opacity-40 disabled:cursor-not-allowed hover:border-[var(--primary)] transition-colors">
+          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          STL Sọ đã vá liền
+        </button>
+        <button id="btnExportOrig" type="button" disabled class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-[var(--content)] text-[var(--foreground)] border border-[var(--border)] disabled:opacity-40 disabled:cursor-not-allowed hover:border-[var(--primary)] transition-colors">
+          STL Sọ gốc
+        </button>
+      </div>
+    </section>
+
+    <!-- Main Workspace -->
+    <main class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+
+      <!-- Left Controls Column (4 cols) -->
+      <aside class="lg:col-span-4 space-y-3.5">
+
+        <!-- Symmetry Cranioplasty Card (Primary Feature!) -->
+        <div class="rounded-xl bg-[var(--card)] border border-[var(--border)] p-4 space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <h2 class="text-xs font-semibold uppercase tracking-wider text-[var(--primary)]">
+              Vá khuyết đối xứng &amp; Tách miếng vá
+            </h2>
+            <span id="symDiceBadge" class="text-xs font-mono tabular-nums text-[var(--muted-foreground)]">—</span>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2">
+            <button id="btnAutoSym" type="button" disabled class="px-2.5 py-2 rounded-lg text-xs font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] disabled:opacity-40 hover:opacity-90 transition-opacity">
+              Tự động tìm trục &amp; Vá
+            </button>
+            <button id="btnRebuildPatch" type="button" disabled class="px-2.5 py-2 rounded-lg text-xs font-medium bg-[var(--secondary)] text-[var(--secondary-foreground)] border border-[var(--border)] disabled:opacity-40 hover:border-[var(--primary)] transition-colors">
+              Cập nhật miếng vá
+            </button>
+          </div>
+
+          <!-- Defect side selector -->
+          <div class="space-y-1">
+            <div class="text-xs text-[var(--muted-foreground)]">Hướng lấy mẫu đối xứng (bên lành → bên khuyết):</div>
+            <div class="grid grid-cols-2 gap-1.5">
+              <button data-side="right" class="side-btn px-2.5 py-1.5 rounded-lg text-xs font-medium bg-[var(--primary)] text-[var(--primary-foreground)]">
+                Lành Trái → vá Phải
+              </button>
+              <button data-side="left" class="side-btn px-2.5 py-1.5 rounded-lg text-xs font-medium bg-[var(--content)] text-[var(--foreground)] border border-[var(--border)]">
+                Lành Phải → vá Trái
+              </button>
+            </div>
+          </div>
+
+          <!-- Symmetry plane sliders -->
+          <div class="space-y-2 pt-1 border-t border-[var(--border)]">
+            <div class="space-y-0.5">
+              <div class="flex justify-between text-xs">
+                <label for="sliderSymX" class="text-[var(--muted-foreground)]">Dịch trục trái / phải (Offset X)</label>
+                <span id="valSymX" class="font-mono font-semibold tabular-nums">0.0 mm</span>
+              </div>
+              <input id="sliderSymX" type="range" min="-35" max="35" step="0.5" value="0" class="w-full" />
+            </div>
+
+            <div class="space-y-0.5">
+              <div class="flex justify-between text-xs">
+                <label for="sliderSymYaw" class="text-[var(--muted-foreground)]">Xoay ngang Axial (Yaw)</label>
+                <span id="valSymYaw" class="font-mono font-semibold tabular-nums">0.0°</span>
+              </div>
+              <input id="sliderSymYaw" type="range" min="-20" max="20" step="0.5" value="0" class="w-full" />
+            </div>
+
+            <div class="space-y-0.5">
+              <div class="flex justify-between text-xs">
+                <label for="sliderSymRoll" class="text-[var(--muted-foreground)]">Nghiêng đứng Coronal (Roll)</label>
+                <span id="valSymRoll" class="font-mono font-semibold tabular-nums">0.0°</span>
+              </div>
+              <input id="sliderSymRoll" type="range" min="-15" max="15" step="0.5" value="0" class="w-full" />
+            </div>
+
+            <div class="space-y-0.5">
+              <div class="flex justify-between text-xs">
+                <label for="sliderZMin" class="text-[var(--muted-foreground)]">Cắt đáy vùng vá (bỏ hàm/cổ)</label>
+                <span id="valZMin" class="font-mono font-semibold tabular-nums">35%</span>
+              </div>
+              <input id="sliderZMin" type="range" min="0" max="80" step="5" value="35" class="w-full" />
+            </div>
+
+            <label class="flex items-start gap-2 text-xs cursor-pointer pt-1">
+              <input id="chkRimFitFlush" type="checkbox" checked class="mt-0.5 rounded accent-[var(--primary)]" />
+              <span>
+                <span class="font-semibold block text-[var(--foreground)]">Tự động khớp bằng gờ xương 360° (Rim-Lock)</span>
+                <span class="text-[var(--muted-foreground)]">Tự bù độ lệch sọ 2 bên để miếng vá phẳng khít mặt xương, không bị hụt vào</span>
+              </span>
+            </label>
+
+            <div class="space-y-0.5">
+              <div class="flex justify-between text-xs">
+                <label for="sliderRadialOffset" class="text-[var(--muted-foreground)]">Chỉnh thêm độ lồi / lõm bề mặt</label>
+                <span id="valRadialOffset" class="font-mono font-semibold tabular-nums">0.00 mm</span>
+              </div>
+              <input id="sliderRadialOffset" type="range" min="-5" max="5" step="0.25" value="0" class="w-full" />
+            </div>
+
+            <div class="flex items-center justify-between text-xs gap-2 pt-0.5">
+              <label for="selectRimFit" class="text-[var(--muted-foreground)]">Độ khít viền tiếp xúc</label>
+              <select id="selectRimFit" class="px-2 py-1 rounded-md text-xs bg-[var(--content)] border border-[var(--border)] text-[var(--foreground)]">
+                <option value="-0.4">Khe hở lắp in 3D (-0.4 mm)</option>
+                <option value="0" selected>Khít tuyệt đối sát gờ (0.0 mm)</option>
+                <option value="0.8">Ôm nhẹ mép xương (+0.8 mm)</option>
+                <option value="1.6">Ôm rộng bắt nẹp vít (+1.6 mm)</option>
+              </select>
+            </div>
+
+            <label class="flex items-center gap-2 text-xs text-[var(--muted-foreground)] cursor-pointer pt-0.5">
+              <input id="chkShowSymLine" type="checkbox" checked class="rounded accent-[var(--primary)]" />
+              Hiện đường trục đối xứng &amp; vùng vá trên ảnh 2D
+            </label>
+          </div>
+        </div>
+
+        <!-- Segmentation & Smoothness Card (Compact) -->
+        <div class="rounded-xl bg-[var(--card)] border border-[var(--border)] p-4 space-y-3">
+          <div class="flex items-center justify-between">
+            <h2 class="text-xs font-semibold uppercase tracking-wider text-[var(--muted-foreground)]">
+              Ngưỡng HU &amp; Làm mượt bề mặt
+            </h2>
+            <span id="huRangeLabel" class="text-xs font-mono tabular-nums text-[var(--muted-foreground)]">—</span>
+          </div>
+
+          <div class="space-y-1">
+            <div class="flex justify-between text-xs">
+              <label for="sliderHuMin" class="text-[var(--muted-foreground)]">Ngưỡng xương (HU Min)</label>
+              <span id="valHuMin" class="font-mono font-semibold tabular-nums">300 HU</span>
+            </div>
+            <input id="sliderHuMin" type="range" min="-500" max="1500" step="10" value="300" class="w-full" />
+          </div>
+
+          <div class="grid grid-cols-2 gap-2.5">
+            <div class="space-y-0.5">
+              <div class="flex justify-between text-xs">
+                <label for="sliderSigma" class="text-[var(--muted-foreground)]">Gaussian 3D</label>
+                <span id="valSigma" class="font-mono font-semibold tabular-nums">0.9</span>
+              </div>
+              <input id="sliderSigma" type="range" min="0" max="2.5" step="0.25" value="0.9" class="w-full" />
+            </div>
+            <div class="space-y-0.5">
+              <div class="flex justify-between text-xs">
+                <label for="sliderSmooth" class="text-[var(--muted-foreground)]">Taubin</label>
+                <span id="valSmooth" class="font-mono font-semibold tabular-nums">6 bước</span>
+              </div>
+              <input id="sliderSmooth" type="range" min="0" max="15" step="1" value="6" class="w-full" />
+            </div>
+          </div>
+
+          <div class="flex items-center justify-between text-xs gap-2">
+            <label for="selectDownsample" class="text-[var(--muted-foreground)]">Độ phân giải lưới</label>
+            <select id="selectDownsample" class="px-2 py-1 rounded-md text-xs bg-[var(--content)] border border-[var(--border)] text-[var(--foreground)]">
+              <option value="1" selected>Cao nhất (1× gốc)</option>
+              <option value="2">Cân bằng mượt (2× trung bình)</option>
+              <option value="3">Nhanh (3× trung bình)</option>
+            </select>
+          </div>
+
+          <div class="flex flex-wrap gap-x-4 gap-y-1.5 text-xs">
+            <label class="flex items-center gap-1.5 cursor-pointer">
+              <input id="chkLargestOnly" type="checkbox" checked class="rounded accent-[var(--primary)]" />
+              Bỏ bàn CT
+            </label>
+            <label class="flex items-center gap-1.5 cursor-pointer">
+              <input id="chkZMedian" type="checkbox" class="rounded accent-[var(--primary)]" />
+              Khử sọc Median Z
+            </label>
+          </div>
+
+          <!-- Dropzone compact -->
+          <div id="dropZone" class="rounded-lg bg-[var(--content)] border border-dashed border-[var(--border)] px-3 py-2.5 text-center transition-colors cursor-pointer">
+            <div class="text-xs font-medium">Kéo thả thư mục / file CT DICOM (.dcm) vào đây</div>
+          </div>
+        </div>
+      </aside>
+
+      <!-- Right Viewports Column (8 cols) -->
+      <section class="lg:col-span-8 grid grid-cols-1 md:grid-cols-2 gap-4">
+
+        <!-- 2D CT Slice Viewer with Live Symmetry Axis + 2D Slice Editor -->
+        <div class="rounded-xl bg-[var(--card)] border border-[var(--border)] p-3.5 flex flex-col gap-2.5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-1">
+              <button data-axis="axial" class="axis-btn px-2 py-1 rounded-md text-xs font-medium bg-[var(--primary)] text-[var(--primary-foreground)]">Axial</button>
+              <button data-axis="coronal" class="axis-btn px-2 py-1 rounded-md text-xs font-medium bg-[var(--content)] text-[var(--foreground)] border border-[var(--border)]">Coronal</button>
+              <button data-axis="sagittal" class="axis-btn px-2 py-1 rounded-md text-xs font-medium bg-[var(--content)] text-[var(--foreground)] border border-[var(--border)]">Sagittal</button>
+            </div>
+            <div class="flex items-center gap-2">
+              <select id="selectEditTarget2D" title="Chọn đối tượng sửa trên ảnh CT 2D" class="px-2 py-1 rounded-md text-xs font-medium bg-[var(--content)] border border-[var(--border)] text-[var(--foreground)]">
+                <option value="patch" selected>Sửa: Miếng vá</option>
+                <option value="orig">Sửa: Sọ gốc</option>
+              </select>
+              <label class="flex items-center gap-1 text-xs text-[var(--muted-foreground)] cursor-pointer">
+                <input id="chkOverlayMask" type="checkbox" checked class="rounded accent-[var(--primary)]" />
+                Tô màu
+              </label>
+            </div>
+          </div>
+
+          <!-- 2D CT Editing Toolbar -->
+          <div class="rounded-lg bg-[var(--content)] border border-[var(--border)] p-2 space-y-2">
+            <div class="flex flex-wrap items-center justify-between gap-1">
+              <div class="flex flex-wrap items-center gap-1">
+                <button data-tool2d="view" class="tool2d-btn px-2 py-1 rounded text-xs font-medium bg-[var(--primary)] text-[var(--primary-foreground)]">Xem / Đo HU</button>
+                <button data-tool2d="erase2d" class="tool2d-btn px-2 py-1 rounded text-xs font-medium bg-[var(--card)] text-[var(--foreground)] border border-[var(--border)]">Cọ xóa 2D</button>
+                <button data-tool2d="lasso2d" class="tool2d-btn px-2 py-1 rounded text-xs font-medium bg-[var(--card)] text-[var(--foreground)] border border-[var(--border)]">Khoanh xóa 2D</button>
+                <button data-tool2d="paint2d" class="tool2d-btn px-2 py-1 rounded text-xs font-medium bg-[var(--card)] text-[var(--foreground)] border border-[var(--border)]">Tô thêm 2D</button>
+              </div>
+              <button id="btnUndo2D" type="button" disabled title="Hoàn tác (Ctrl+Z)" class="px-2 py-1 rounded text-xs bg-[var(--card)] border border-[var(--border)] disabled:opacity-35 hover:border-[var(--primary)]">↶</button>
+            </div>
+
+            <div id="tool2dOptionsBar" class="hidden flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-[var(--border)] text-xs">
+              <div id="brush2dWrap" class="flex items-center gap-1.5">
+                <span class="text-[var(--muted-foreground)]">Cỡ cọ:</span>
+                <input id="sliderBrush2dMm" type="range" min="3" max="30" step="1" value="8" class="w-20" />
+                <span id="valBrush2dMm" class="font-mono tabular-nums font-semibold">8 mm</span>
+              </div>
+              <div class="flex items-center gap-1.5">
+                <span class="text-[var(--muted-foreground)]">Độ sâu:</span>
+                <select id="selectDepth2D" class="px-1.5 py-0.5 rounded bg-[var(--card)] border border-[var(--border)] text-[var(--foreground)] text-xs">
+                  <option value="sphere" selected>Cầu 3D mượt (±cỡ cọ)</option>
+                  <option value="single">Chỉ lát này (1 lát)</option>
+                  <option value="all">Xuyên toàn bộ lát</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <div id="sliceContainer" class="relative rounded-lg overflow-hidden border border-[var(--border)] aspect-square w-full bg-black flex items-center justify-center">
+            <canvas id="sliceCanvas" class="max-w-full max-h-full"></canvas>
+            <canvas id="sliceHud" class="absolute inset-0 w-full h-full pointer-events-none"></canvas>
+            <div id="probeReadout" class="absolute bottom-2 left-2 px-2 py-1 rounded bg-black/75 text-white text-xs font-mono tabular-nums pointer-events-none">
+              Di chuột để đo HU
+            </div>
+            <div id="sliceCounter" class="absolute top-2 right-2 px-2 py-0.5 rounded bg-black/75 text-white text-xs font-mono tabular-nums pointer-events-none">
+              0 / 0
+            </div>
+          </div>
+
+          <div class="space-y-2">
+            <div class="flex items-center gap-2">
+              <span class="text-xs text-[var(--muted-foreground)] shrink-0">Lát cắt</span>
+              <input id="sliderSlice" type="range" min="0" max="0" value="0" class="w-full" />
+            </div>
+            <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--muted-foreground)]">
+              <div class="flex items-center gap-3">
+                <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm inline-block" style="background:#38bdf8"></span>Xương gốc</span>
+                <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm inline-block" style="background:#f59e0b"></span>Miếng vá</span>
+                <span class="inline-flex items-center gap-1"><span class="w-3 border-t-2 border-dashed inline-block" style="border-color:#f43f5e"></span>Trục đối xứng</span>
+              </div>
+              <div class="flex items-center gap-1">
+                <button data-wl="400,1800" class="wl-btn px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--content)] text-[var(--foreground)]">Xương</button>
+                <button data-wl="40,400" class="wl-btn px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--content)] text-[var(--foreground)]">Mô mềm</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 3D Dual-Color Interactive WebGL Viewport + 3D Sculpting/Trimming Editor -->
+        <div class="rounded-xl bg-[var(--card)] border border-[var(--border)] p-3.5 flex flex-col gap-2.5">
+          <!-- Row 1: View layer & Edit target -->
+          <div class="flex flex-wrap items-center justify-between gap-1.5">
+            <div class="flex flex-wrap items-center gap-1">
+              <button data-layer="both" class="layer-btn px-2 py-1 rounded-md text-xs font-medium bg-[var(--primary)] text-[var(--primary-foreground)]">Sọ + Vá</button>
+              <button data-layer="patch" class="layer-btn px-2 py-1 rounded-md text-xs font-medium bg-[var(--content)] text-[var(--foreground)] border border-[var(--border)]">Chỉ Miếng vá</button>
+              <button data-layer="full" class="layer-btn px-2 py-1 rounded-md text-xs font-medium bg-[var(--content)] text-[var(--foreground)] border border-[var(--border)]">Sọ vá liền</button>
+              <button data-layer="orig" class="layer-btn px-2 py-1 rounded-md text-xs font-medium bg-[var(--content)] text-[var(--foreground)] border border-[var(--border)]">Sọ gốc</button>
+            </div>
+            <select id="selectEditTarget" title="Chọn đối tượng muốn cắt/xóa" class="px-2 py-1 rounded-md text-xs font-medium bg-[var(--content)] border border-[var(--border)] text-[var(--foreground)]">
+              <option value="patch" selected>Sửa: Miếng vá</option>
+              <option value="orig">Sửa: Sọ gốc</option>
+            </select>
+          </div>
+
+          <!-- Row 2: 3D Editing Tools -->
+          <div class="rounded-lg bg-[var(--content)] border border-[var(--border)] p-2 space-y-2">
+            <div class="flex flex-wrap items-center justify-between gap-1">
+              <div class="flex flex-wrap items-center gap-1">
+                <button data-tool="orbit" class="tool-btn px-2 py-1 rounded text-xs font-medium bg-[var(--primary)] text-[var(--primary-foreground)]">Xoay 3D</button>
+                <button data-tool="flatten" class="tool-btn px-2 py-1 rounded text-xs font-medium bg-[var(--card)] text-[var(--foreground)] border border-[var(--border)]">Ép phẳng / Hạ lồi</button>
+                <button data-tool="smooth" class="tool-btn px-2 py-1 rounded text-xs font-medium bg-[var(--card)] text-[var(--foreground)] border border-[var(--border)]">Làm mượt cọ</button>
+                <button data-tool="lasso" class="tool-btn px-2 py-1 rounded text-xs font-medium bg-[var(--card)] text-[var(--foreground)] border border-[var(--border)]">Khoanh cắt</button>
+                <button data-tool="erase" class="tool-btn px-2 py-1 rounded text-xs font-medium bg-[var(--card)] text-[var(--foreground)] border border-[var(--border)]">Cọ xóa 3D</button>
+                <button data-tool="island" class="tool-btn px-2 py-1 rounded text-xs font-medium bg-[var(--card)] text-[var(--foreground)] border border-[var(--border)]">Xóa mảng rời</button>
+              </div>
+              <div class="flex items-center gap-1">
+                <button id="btnUndo" type="button" disabled title="Hoàn tác (Ctrl+Z)" class="px-2 py-1 rounded text-xs bg-[var(--card)] border border-[var(--border)] disabled:opacity-35 hover:border-[var(--primary)]">↶</button>
+                <button id="btnRedo" type="button" disabled title="Làm lại (Ctrl+Y)" class="px-2 py-1 rounded text-xs bg-[var(--card)] border border-[var(--border)] disabled:opacity-35 hover:border-[var(--primary)]">↷</button>
+                <button id="btnResetEdits" type="button" disabled title="Khôi phục trước khi cắt sửa" class="px-2 py-1 rounded text-xs bg-[var(--card)] border border-[var(--border)] disabled:opacity-35 hover:border-[var(--warning)]">Khôi phục</button>
+              </div>
+            </div>
+
+            <!-- Contextual tool options -->
+            <div id="toolOptionsBar" class="hidden flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-[var(--border)] text-xs">
+              <div id="brushSizeWrap" class="flex items-center gap-1.5">
+                <span class="text-[var(--muted-foreground)]">Cỡ cọ:</span>
+                <input id="sliderBrushMm" type="range" min="3" max="35" step="1" value="12" class="w-20" />
+                <span id="valBrushMm" class="font-mono tabular-nums font-semibold">12 mm</span>
+              </div>
+              <div id="brushStrengthWrap" class="hidden flex items-center gap-1.5">
+                <span class="text-[var(--muted-foreground)]">Lực ấn/mượt:</span>
+                <input id="sliderBrushStrength" type="range" min="1" max="10" step="1" value="5" class="w-20" />
+                <span id="valBrushStrength" class="font-mono tabular-nums font-semibold">5</span>
+              </div>
+              <label id="throughCutWrap" class="hidden items-center gap-1.5 cursor-pointer text-[var(--muted-foreground)]">
+                <input id="chkThroughCut" type="checkbox" class="rounded accent-[var(--primary)]" />
+                Xóa xuyên thấu (cả mặt sau)
+              </label>
+              <label id="lassoInvertWrap" class="hidden items-center gap-1.5 cursor-pointer text-[var(--muted-foreground)]">
+                <input id="chkLassoKeepInside" type="checkbox" class="rounded accent-[var(--primary)]" />
+                Chỉ giữ bên trong vòng (xóa bên ngoài)
+              </label>
+              <span id="toolHintText" class="text-[var(--muted-foreground)]">Giữ chuột phải để xoay nhanh</span>
+            </div>
+          </div>
+
+          <!-- 3D WebGL Canvas + Transparent 2D Sculpt HUD Overlay -->
+          <div class="relative rounded-lg overflow-hidden border border-[var(--border)] aspect-square w-full">
+            <canvas id="glCanvas" class="w-full h-full cursor-grab active:cursor-grabbing"></canvas>
+            <canvas id="editHud" class="absolute inset-0 w-full h-full pointer-events-none"></canvas>
+            <div id="perfBadge" class="hidden absolute bottom-2 left-2 px-2 py-1 rounded bg-black/70 text-white text-xs font-mono tabular-nums pointer-events-none"></div>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div class="flex items-center gap-1">
+              <button data-mode="solid" class="mode-btn px-2 py-0.5 rounded border border-[var(--primary)] bg-[var(--content)]">Đặc</button>
+              <button data-mode="wire" class="mode-btn px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--content)]">Lưới</button>
+              <button data-mode="xray" class="mode-btn px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--content)]">X-Quang</button>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <button id="btnAutoRotate" type="button" class="px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--content)]">Xoay</button>
+              <button id="btnResetCam" type="button" class="px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--content)]">Đặt lại góc</button>
+            </div>
+          </div>
+
+          <!-- Patch metrics box -->
+          <div id="patchDetailBox" class="rounded-lg bg-[var(--content)] border border-[var(--border)] px-3 py-2 text-xs grid grid-cols-3 gap-2">
+            <div>
+              <div class="text-[var(--muted-foreground)]">Kích thước miếng vá</div>
+              <div id="patchBoundsText" class="font-mono font-semibold tabular-nums mt-0.5">—</div>
+            </div>
+            <div>
+              <div class="text-[var(--muted-foreground)]">Thể tích miếng vá</div>
+              <div id="patchVolText" class="font-mono font-semibold tabular-nums mt-0.5">—</div>
+            </div>
+            <div>
+              <div class="text-[var(--muted-foreground)]">Tam giác / STL</div>
+              <div id="patchTriText" class="font-mono font-semibold tabular-nums mt-0.5">—</div>
+            </div>
+          </div>
+        </div>
+
+      </section>
+    </main>
+  </div>
+
+<script>
+(() => {
+  'use strict';
+
+  // =========================================================================
+  // 1. STATE
+  // =========================================================================
+  const state = {
+    allSeries: [],
+    volume: null,          // { data: Float32Array, nz, ny, nx, dz, dy, dx, huMin, huMax, name }
+    axis: 'axial',
+    sliceIndex: 0,
+    wl: 400,
+    ww: 1800,
+    huMin: 300,
+    gaussianSigma: 0.9,
+    smoothIters: 6,
+    zMedian: false,
+    downsample: 1,
+    largestOnly: true,
+    overlayMask: true,
+
+    // Symmetry & Cranioplasty parameters
+    sym: {
+      offsetX: 0.0,        // mm relative to volume center X
+      yawDeg: 0.0,         // axial rotation deg
+      rollDeg: 0.0,        // coronal tilt deg
+      defectSide: 'right', // 'right' (+X) or 'left' (-X)
+      zMinFrac: 0.35,      // vertical ROI lower cut (excludes jaw/neck)
+      rimFitFlush: true,   // 360° harmonic rim-locked flush warping (prevents sunken patch!)
+      radialOffsetMm: 0.0, // manual fine-tune radial push/pull in mm
+      rimOverlapMm: 0.0,   // CSG contact margin in mm (0 = flush zero-gap)
+      meanRimShiftMm: 0.0,
+      showLine: true,
+      dice: 0,
+    },
+
+    // Downsampled working patch mask (for instant 2D orange overlay!)
+    patchMaskInfo: null,   // { mask: Uint8Array, sx, sy, sz, step }
+
+    // 3 Reconstructed 3D Meshes
+    origMesh: null,
+    patchMesh: null,
+    patchedFullMesh: null,
+
+    // Interactive 2D & 3D Sculpting / Trimming State
+    editTool: 'orbit',     // 'orbit' | 'lasso' | 'erase' | 'island' | 'smooth'
+    editTool2D: 'view',    // 'view' | 'erase2d' | 'lasso2d' | 'paint2d'
+    editTarget: 'patch',   // 'patch' | 'orig'
+    brushMm: 12,
+    brushStrength: 5,      // 1..10 strength for Flatten/Depress & Local Smooth
+    brush2dMm: 8,
+    depth2D: 'sphere',     // 'sphere' | 'single' | 'all'
+    throughCut: false,
+    lassoKeepInside: false,
+    editFields: null,      // { sOrig, sPatch, origBackup, patchBackup, sx, sy, sz, spX, spY, spZ, step }
+    glFrame: null,         // locked { cx, cy, cz, scale } so model never jumps during edits!
+    lastMVP: null,
+    undoStack: [],
+    redoStack: [],
+
+    viewLayer: 'both',     // 'both' | 'patch' | 'full' | 'orig'
+    renderMode: 'solid',   // 'solid' | 'wire' | 'xray'
+    autoRotate: true,
+    cam: { yaw: -0.75, pitch: 0.22, dist: 2.35, panX: 0, panY: 0 },
+  };
+
+  const $ = (id) => document.getElementById(id);
+
+  function showStatus(msg, tone = 'info') {
+    const banner = $('statusBanner');
+    $('statusText').innerHTML = msg;
+    banner.classList.remove('hidden');
+    banner.style.borderColor = tone === 'error' ? 'var(--error)'
+      : tone === 'warning' ? 'var(--warning)'
+      : tone === 'success' ? 'var(--success)'
+      : 'var(--border)';
+  }
+  $('btnCloseBanner').addEventListener('click', () => $('statusBanner').classList.add('hidden'));
+
+  // =========================================================================
+  // 2. PURE-JS DICOM PARSER & STRICT SERIES GROUPING
+  // =========================================================================
+  const LONG_VRS = new Set(['OB', 'OD', 'OF', 'OL', 'OV', 'OW', 'SQ', 'SV', 'UC', 'UN', 'UR', 'UT', 'UV']);
+  const COMPRESSED_TS = {
+    '1.2.840.10008.1.2.4.50': 'JPEG Baseline', '1.2.840.10008.1.2.4.51': 'JPEG Extended',
+    '1.2.840.10008.1.2.4.57': 'JPEG Lossless', '1.2.840.10008.1.2.4.70': 'JPEG Lossless',
+    '1.2.840.10008.1.2.4.80': 'JPEG-LS', '1.2.840.10008.1.2.4.90': 'JPEG 2000 Lossless',
+    '1.2.840.10008.1.2.4.91': 'JPEG 2000', '1.2.840.10008.1.2.5': 'RLE Lossless',
+  };
+
+  function readAscii(bytes, offset, len) {
+    let end = Math.min(bytes.length, offset + len);
+    while (end > offset && (bytes[end - 1] === 0 || bytes[end - 1] === 32)) end--;
+    let s = '';
+    for (let i = offset; i < end; i++) s += String.fromCharCode(bytes[i]);
+    return s.trim();
+  }
+
+  function skipUndefinedLengthSequence(view, bytes, pos, littleEndian, implicitVR) {
+    let depth = 1;
+    const n = bytes.length;
+    while (pos + 8 <= n && depth > 0) {
+      const g = view.getUint16(pos, littleEndian);
+      const e = view.getUint16(pos + 2, littleEndian);
+      pos += 4;
+      if (g === 0xFFFE) {
+        const len = view.getUint32(pos, littleEndian);
+        pos += 4;
+        if (e === 0xE0DD) depth--;
+        else if (e === 0xE000 && len !== 0xFFFFFFFF) pos += len;
+        continue;
+      }
+      let len = 0;
+      if (!implicitVR) {
+        const c0 = bytes[pos], c1 = bytes[pos + 1];
+        if (c0 >= 65 && c0 <= 90 && c1 >= 65 && c1 <= 90) {
+          const vr = String.fromCharCode(c0, c1);
+          if (LONG_VRS.has(vr)) { if (pos + 8 > n) break; len = view.getUint32(pos + 4, littleEndian); pos += 8; }
+          else { len = view.getUint16(pos + 2, littleEndian); pos += 4; }
+        } else { len = view.getUint32(pos, littleEndian); pos += 4; }
+      } else { len = view.getUint32(pos, littleEndian); pos += 4; }
+      if (len === 0xFFFFFFFF) depth++;
+      else pos += len;
+    }
+    return pos;
+  }
+
+  function classifyOrientation(iop) {
+    if (!iop || iop.length < 6) return { plane: 'Axial', normal: [0, 0, 1], key: 'default' };
+    const [rx, ry, rz, cx, cy, cz] = iop;
+    let nx = ry * cz - rz * cy, ny = rz * cx - rx * cz, nz = rx * cy - ry * cx;
+    const len = Math.hypot(nx, ny, nz) || 1;
+    nx /= len; ny /= len; nz /= len;
+    const ax = Math.abs(nx), ay = Math.abs(ny), az = Math.abs(nz);
+    const plane = (az >= ax && az >= ay) ? 'Axial' : (ay >= ax && ay >= az) ? 'Coronal' : 'Sagittal';
+    const key = iop.slice(0, 6).map((v) => Math.round(v * 10)).join('_');
+    return { plane, normal: [nx, ny, nz], key };
+  }
+
+  function parseDicomBuffer(buffer, fileName) {
+    const bytes = new Uint8Array(buffer);
+    const view = new DataView(buffer);
+    const n = bytes.length;
+    if (n < 132) return null;
+
+    let pos = 0, hasPreamble = false;
+    if (bytes[128] === 68 && bytes[129] === 73 && bytes[130] === 67 && bytes[131] === 77) {
+      hasPreamble = true; pos = 132;
+    }
+    let transferSyntax = '1.2.840.10008.1.2.1', implicitVR = false, littleEndian = true;
+    const tags = {
+      fileName, rows: 0, cols: 0, bitsAllocated: 16, bitsStored: 16, pixelRepresentation: 0,
+      rescaleSlope: 1.0, rescaleIntercept: 0.0, pixelSpacing: [1.0, 1.0], sliceThickness: 1.0,
+      spacingBetweenSlices: 0, ipp: null, iop: null, sliceLocation: null, instanceNumber: null,
+      acquisitionNumber: '', seriesUID: 'default', seriesDesc: '', studyDesc: '', patientName: '',
+      transferSyntax: '', compressed: false, pixelOffset: -1,
+    };
+
+    let metaEndPos = -1, inMeta = hasPreamble;
+    while (pos + 8 <= n) {
+      if (inMeta && metaEndPos > 0 && pos >= metaEndPos) {
+        inMeta = false;
+        if (transferSyntax === '1.2.840.10008.1.2') { implicitVR = true; littleEndian = true; }
+        else if (transferSyntax === '1.2.840.10008.1.2.2') { implicitVR = false; littleEndian = false; }
+        else { implicitVR = false; littleEndian = true; }
+      }
+      const curLE = inMeta ? true : littleEndian;
+      const curImplicit = inMeta ? false : implicitVR;
+      const group = view.getUint16(pos, curLE);
+      const elem = view.getUint16(pos + 2, curLE);
+      pos += 4;
+
+      if (inMeta && group !== 0x0002) {
+        inMeta = false; pos -= 4;
+        if (transferSyntax === '1.2.840.10008.1.2') { implicitVR = true; littleEndian = true; }
+        else if (transferSyntax === '1.2.840.10008.1.2.2') { implicitVR = false; littleEndian = false; }
+        continue;
+      }
+      if (group === 0xFFFE) {
+        const vLen = view.getUint32(pos, curLE); pos += 4;
+        if (vLen !== 0xFFFFFFFF) pos += vLen;
+        continue;
+      }
+      let valLen = 0;
+      if (!curImplicit) {
+        const c0 = bytes[pos], c1 = bytes[pos + 1];
+        if (c0 >= 65 && c0 <= 90 && c1 >= 65 && c1 <= 90) {
+          const vr = String.fromCharCode(c0, c1);
+          if (LONG_VRS.has(vr)) { if (pos + 8 > n) break; valLen = view.getUint32(pos + 4, curLE); pos += 8; }
+          else { valLen = view.getUint16(pos + 2, curLE); pos += 4; }
+        } else { valLen = view.getUint32(pos, curLE); pos += 4; }
+      } else { valLen = view.getUint32(pos, curLE); pos += 4; }
+
+      const tagKey = (group << 16) | elem;
+      if (group === 0x7FE0 && elem === 0x0010) {
+        tags.pixelOffset = pos;
+        if (valLen === 0xFFFFFFFF) tags.compressed = true;
+        break;
+      }
+      if (valLen === 0xFFFFFFFF) { pos = skipUndefinedLengthSequence(view, bytes, pos, curLE, curImplicit); continue; }
+      if (pos + valLen > n) break;
+
+      switch (tagKey) {
+        case 0x00020000: metaEndPos = pos + valLen + view.getUint32(pos, true); break;
+        case 0x00020010:
+          transferSyntax = readAscii(bytes, pos, valLen); tags.transferSyntax = transferSyntax;
+          if (COMPRESSED_TS[transferSyntax]) tags.compressed = true; break;
+        case 0x00081030: tags.studyDesc = readAscii(bytes, pos, valLen); break;
+        case 0x0008103E: tags.seriesDesc = readAscii(bytes, pos, valLen); break;
+        case 0x00100010: tags.patientName = readAscii(bytes, pos, valLen); break;
+        case 0x00180050: { const v = parseFloat(readAscii(bytes, pos, valLen)); if (isFinite(v) && v > 0) tags.sliceThickness = v; break; }
+        case 0x00180088: { const v = parseFloat(readAscii(bytes, pos, valLen)); if (isFinite(v) && v > 0) tags.spacingBetweenSlices = v; break; }
+        case 0x0020000E: tags.seriesUID = readAscii(bytes, pos, valLen) || 'default'; break;
+        case 0x00200012: tags.acquisitionNumber = readAscii(bytes, pos, valLen); break;
+        case 0x00200013: { const v = parseInt(readAscii(bytes, pos, valLen), 10); if (isFinite(v)) tags.instanceNumber = v; break; }
+        case 0x00200032: { const p = readAscii(bytes, pos, valLen).split('\\').map(Number); if (p.length >= 3 && p.every(isFinite)) tags.ipp = p; break; }
+        case 0x00200037: { const p = readAscii(bytes, pos, valLen).split('\\').map(Number); if (p.length >= 6 && p.every(isFinite)) tags.iop = p; break; }
+        case 0x00201041: { const v = parseFloat(readAscii(bytes, pos, valLen)); if (isFinite(v)) tags.sliceLocation = v; break; }
+        case 0x00280010: tags.rows = view.getUint16(pos, curLE); break;
+        case 0x00280011: tags.cols = view.getUint16(pos, curLE); break;
+        case 0x00280030: { const p = readAscii(bytes, pos, valLen).split('\\').map(Number); if (p.length >= 2 && p[0] > 0 && p[1] > 0) tags.pixelSpacing = [p[0], p[1]]; break; }
+        case 0x00280100: tags.bitsAllocated = view.getUint16(pos, curLE); break;
+        case 0x00280101: tags.bitsStored = view.getUint16(pos, curLE); break;
+        case 0x00280103: tags.pixelRepresentation = view.getUint16(pos, curLE); break;
+        case 0x00281052: { const v = parseFloat(readAscii(bytes, pos, valLen)); if (isFinite(v)) tags.rescaleIntercept = v; break; }
+        case 0x00281053: { const v = parseFloat(readAscii(bytes, pos, valLen)); if (isFinite(v) && v !== 0) tags.rescaleSlope = v; break; }
+      }
+      pos += valLen;
+    }
+
+    if (tags.rows <= 0 || tags.cols <= 0 || tags.pixelOffset < 0) return null;
+    if (tags.compressed) return { compressed: true, tsName: COMPRESSED_TS[tags.transferSyntax] || 'Compressed' };
+
+    const numPx = tags.rows * tags.cols;
+    const hu = new Float32Array(numPx);
+    const slope = tags.rescaleSlope, intercept = tags.rescaleIntercept, off = tags.pixelOffset;
+    if (tags.bitsAllocated === 16) {
+      if (off + numPx * 2 > n) return null;
+      const bits = Math.max(8, Math.min(16, tags.bitsStored || 16));
+      const maskBits = bits < 16 ? ((1 << bits) - 1) : 0xFFFF;
+      const signBit = 1 << (bits - 1), signSub = 1 << bits;
+      if (tags.pixelRepresentation === 1) {
+        if (bits === 16) { for (let i = 0; i < numPx; i++) hu[i] = view.getInt16(off + i * 2, littleEndian) * slope + intercept; }
+        else { for (let i = 0; i < numPx; i++) { let v = view.getUint16(off + i * 2, littleEndian) & maskBits; if (v & signBit) v -= signSub; hu[i] = v * slope + intercept; } }
+      } else {
+        for (let i = 0; i < numPx; i++) hu[i] = (view.getUint16(off + i * 2, littleEndian) & maskBits) * slope + intercept;
+      }
+    } else if (tags.bitsAllocated === 8) {
+      if (off + numPx > n) return null;
+      for (let i = 0; i < numPx; i++) hu[i] = bytes[off + i] * slope + intercept;
+    } else return null;
+
+    const orient = classifyOrientation(tags.iop);
+    const zPos = tags.ipp
+      ? (tags.ipp[0] * orient.normal[0] + tags.ipp[1] * orient.normal[1] + tags.ipp[2] * orient.normal[2])
+      : (tags.sliceLocation ?? tags.instanceNumber ?? 0);
+    return { ...tags, orient, zPos, hu };
+  }
+
+  function groupDicomSeries(parsedSlices) {
+    const groups = new Map();
+    for (const s of parsedSlices) {
+      const spKey = `${s.pixelSpacing[0].toFixed(3)}x${s.pixelSpacing[1].toFixed(3)}`;
+      const key = `${s.seriesUID}|${s.orient.key}|${s.rows}x${s.cols}|${spKey}`;
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(s);
+    }
+    const result = [];
+    for (const [, rawList] of groups.entries()) {
+      if (rawList.length < 2) continue;
+      rawList.sort((a, b) => Math.abs(a.zPos - b.zPos) > 1e-4 ? a.zPos - b.zPos : ((a.instanceNumber ?? 0) - (b.instanceNumber ?? 0)));
+
+      const acqCounts = new Map();
+      for (const s of rawList) acqCounts.set(s.acquisitionNumber || '0', (acqCounts.get(s.acquisitionNumber || '0') || 0) + 1);
+      let dupZ = 0;
+      for (let i = 1; i < rawList.length; i++) if (Math.abs(rawList[i].zPos - rawList[i - 1].zPos) < 0.02) dupZ++;
+
+      const subLists = [];
+      if (acqCounts.size > 1 && dupZ > rawList.length * 0.15) {
+        const byAcq = new Map();
+        for (const s of rawList) {
+          const a = s.acquisitionNumber || '0';
+          if (!byAcq.has(a)) byAcq.set(a, []);
+          byAcq.get(a).push(s);
+        }
+        for (const [acq, list] of byAcq.entries()) if (list.length >= 2) subLists.push({ acq, list });
+      } else subLists.push({ acq: '', list: rawList });
+
+      for (const { acq, list } of subLists) {
+        const deduped = [list[0]];
+        let droppedDupes = 0;
+        for (let i = 1; i < list.length; i++) {
+          if (Math.abs(list[i].zPos - deduped[deduped.length - 1].zPos) < 0.015) { droppedDupes++; continue; }
+          deduped.push(list[i]);
+        }
+        if (deduped.length < 2) continue;
+        const ref = deduped[0];
+        const diffs = [];
+        for (let i = 1; i < deduped.length; i++) { const d = Math.abs(deduped[i].zPos - deduped[i - 1].zPos); if (d > 1e-4) diffs.push(d); }
+        diffs.sort((a, b) => a - b);
+        const dz = diffs.length ? diffs[Math.floor(diffs.length / 2)] : (ref.spacingBetweenSlices || ref.sliceThickness || 1.0);
+        const label = [ref.seriesDesc || ref.studyDesc || `Series ${result.length + 1}`, ref.orient.plane, `${deduped.length} lát`, `${ref.cols}×${ref.rows}`, `dz=${dz.toFixed(2)}mm`].concat(acq ? [`Acq #${acq}`] : []).join(' · ');
+        result.push({ slices: deduped, dz, dy: ref.pixelSpacing[0], dx: ref.pixelSpacing[1], plane: ref.orient.plane, droppedDupes, label, name: ref.seriesDesc || ref.studyDesc || ref.patientName || `CT (${deduped.length} lát)` });
+      }
+    }
+    result.sort((a, b) => ((b.plane === 'Axial') - (a.plane === 'Axial')) || (b.slices.length - a.slices.length));
+    return result;
+  }
+
+  function activateSeries(seriesObj, totalSeriesCount) {
+    const slices = seriesObj.slices;
+    const nz = slices.length, ny = slices[0].rows, nx = slices[0].cols;
+    const { dz, dy, dx } = seriesObj;
+    const data = new Float32Array(nz * ny * nx);
+    let huMin = Infinity, huMax = -Infinity;
+    const refIpp = slices[0].ipp;
+
+    for (let z = 0; z < nz; z++) {
+      const s = slices[z], src = s.hu;
+      let shiftX = 0, shiftY = 0;
+      if (refIpp && s.ipp && seriesObj.plane === 'Axial') {
+        const dpx = (s.ipp[0] - refIpp[0]) / dx, dpy = (s.ipp[1] - refIpp[1]) / dy;
+        if (Math.abs(dpx) > 0.5 || Math.abs(dpy) > 0.5) { shiftX = Math.round(dpx); shiftY = Math.round(dpy); }
+      }
+      const offset = z * ny * nx;
+      if (shiftX === 0 && shiftY === 0) data.set(src, offset);
+      else {
+        data.fill(-1000, offset, offset + ny * nx);
+        for (let y = 0; y < ny; y++) {
+          const ty = y + shiftY; if (ty < 0 || ty >= ny) continue;
+          const sr = y * nx, dr = offset + ty * nx;
+          for (let x = 0; x < nx; x++) { const tx = x + shiftX; if (tx >= 0 && tx < nx) data[dr + tx] = src[sr + x]; }
+        }
+      }
+      for (let i = 0; i < src.length; i++) { const v = src[i]; if (v < huMin) huMin = v; if (v > huMax) huMax = v; }
+    }
+
+    state.downsample = (nx >= 384 || nz >= 220) ? 2 : 1;
+    $('selectDownsample').value = String(state.downsample);
+
+    setVolume({ data, nz, ny, nx, dz, dy, dx, huMin, huMax, name: seriesObj.name }, true);
+    showStatus(
+      `Đã tải <strong>${nz} lát cắt ${seriesObj.plane}</strong> (${nx}×${ny}, ${dx.toFixed(2)}×${dy.toFixed(2)}×${dz.toFixed(2)} mm)` +
+      (totalSeriesCount > 1 ? ` · Đã tách từ ${totalSeriesCount} chuỗi CT.` : '.') +
+      ` Đã tự động căn trục đối xứng &amp; dựng riêng miếng vá phần khuyết!`,
+      'success'
+    );
+  }
+
+  async function loadDicomFiles(fileList) {
+    const files = Array.from(fileList).filter((f) => !f.name.startsWith('.') && f.size > 132);
+    if (!files.length) return showStatus('Không tìm thấy tệp DICOM hợp lệ.', 'error');
+    showStatus(`Đang đọc &amp; phân tách Series từ ${files.length} tệp tin...`, 'info');
+    await new Promise((r) => setTimeout(r, 25));
+
+    const parsed = [];
+    let compressedSyntax = null;
+    for (const f of files) {
+      const res = parseDicomBuffer(await f.arrayBuffer(), f.name);
+      if (!res) continue;
+      if (res.compressed) { compressedSyntax = res.tsName; continue; }
+      parsed.push(res);
+    }
+    if (!parsed.length && compressedSyntax) {
+      return showStatus(`File DICOM nén <strong>${compressedSyntax}</strong> — hãy nén <code>.zip</code> gửi vào khung chat để bộ Python xử lý và vá khuyết sọ giúp bạn!`, 'warning');
+    }
+    const seriesList = groupDicomSeries(parsed);
+    if (!seriesList.length) return showStatus('Không đủ lát cắt thuộc cùng 1 chuỗi CT (cần ≥ 2 lát).', 'error');
+
+    state.allSeries = seriesList;
+    const sel = $('selectSeries');
+    sel.innerHTML = '';
+    seriesList.forEach((s, i) => {
+      const opt = document.createElement('option');
+      opt.value = String(i); opt.textContent = `${i + 1}. ${s.label}`;
+      sel.appendChild(opt);
+    });
+    $('seriesBar').classList.toggle('hidden', seriesList.length <= 1);
+    activateSeries(seriesList[0], seriesList.length);
+  }
+  $('selectSeries').addEventListener('change', (e) => {
+    const idx = Number(e.target.value);
+    if (state.allSeries[idx]) activateSeries(state.allSeries[idx], state.allSeries.length);
+  });
+
+  // =========================================================================
+  // 3. SAMPLE CT PHANTOM WITH REALISTIC RIGHT CRANIAL DEFECT
+  // =========================================================================
+  function generateDefectiveSampleCT() {
+    const nz = 68, ny = 104, nx = 104;
+    const dz = 1.7, dy = 1.45, dx = 1.45;
+    const data = new Float32Array(nz * ny * nx);
+    let seed = 1337;
+    const rand = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return (seed / 4294967296) - 0.5; };
+
+    let idx = 0;
+    for (let k = 0; k < nz; k++) {
+      const z = (k - nz * 0.48) * dz;
+      for (let j = 0; j < ny; j++) {
+        const y = (j - ny * 0.5) * dy;
+        for (let i = 0; i < nx; i++) {
+          const x = (i - nx * 0.5) * dx;
+          let hu = -1000;
+          const headSoft = (x / 44) ** 2 + ((y + 2) / 50) ** 2 + ((z - 14) / 48) ** 2 <= 1;
+          const neckSoft = ((x / 24) ** 2 + ((y - 6) / 24) ** 2 <= 1) && z < 0 && z > -46;
+          if (headSoft || neckSoft) hu = 45;
+
+          const cOut = (x / 37) ** 2 + ((y + 3) / 43) ** 2 + ((z - 18) / 39) ** 2 <= 1;
+          const cIn = (x / 31.2) ** 2 + ((y + 3) / 37.2) ** 2 + ((z - 18) / 33.2) ** 2 <= 1;
+          if (cIn && z >= -6) hu = 35;
+          if (cOut && !cIn && z >= -8) hu = 960;
+
+          if (y < -10 && ((x / 28) ** 2 + ((y + 28) / 17) ** 2 + ((z - 2) / 18) ** 2 <= 1)) { if (hu < 840) hu = 840; }
+          const lOrb = ((x + 14) / 9.5) ** 2 + ((y + 36) / 14) ** 2 + ((z - 12) / 8) ** 2 <= 1;
+          const rOrb = ((x - 14) / 9.5) ** 2 + ((y + 36) / 14) ** 2 + ((z - 12) / 8) ** 2 <= 1;
+          const nasal = (y < -20) && ((x / 6) ** 2 + ((y + 38) / 16) ** 2 + ((z - 2) / 8.5) ** 2 <= 1);
+          if (lOrb || rOrb) hu = 20;
+          if (nasal) hu = -900;
+
+          const jawR = Math.hypot(x, y + 14);
+          if ((Math.abs(jawR - 24) <= 4.2 && y <= -6 && z >= -24 && z <= -11) ||
+              (Math.abs(x + 24) <= 3.6 && y >= -14 && y <= -4 && z >= -20 && z <= 2) ||
+              (Math.abs(x - 24) <= 3.6 && y >= -14 && y <= -4 && z >= -20 && z <= 2)) hu = 1040;
+
+          if (Math.abs(jawR - 21.5) <= 2.6 && y <= -16 && z >= -13.5 && z <= -5.5) {
+            if (Math.sin(Math.atan2(y + 12, x) * 16) > -0.25) hu = 1680;
+          }
+          for (let v = 0; v < 4; v++) {
+            const dzc = Math.abs(z - (-14 - v * 10));
+            if (dzc <= 3.7) {
+              const body = (x / 11) ** 2 + ((y - 4) / 10) ** 2 <= 1;
+              const ring = dzc <= 2.9 && Math.abs(Math.hypot(x, y - 13) - 8.5) <= 2.6;
+              const spin = dzc <= 2.4 && Math.abs(x) <= 2.5 && y >= 19 && y <= 29;
+              if (body || ring || spin) hu = 890;
+            }
+          }
+
+          // Realistic right fronto-temporo-parietal craniectomy defect!
+          if (x > 11 && z > 2 && hu > 200) {
+            const defEll = ((x - 31) / 23) ** 2 + ((y + 1) / 27) ** 2 + ((z - 25) / 23) ** 2;
+            if (defEll <= 1.0) hu = 42;
+          }
+
+          if (y >= 56 && y <= 61 && Math.abs(x) <= 50) hu = 520;
+          data[idx++] = hu + rand() * 24;
+        }
+      }
+    }
+
+    $('seriesBar').classList.add('hidden');
+    state.allSeries = [];
+    state.downsample = 1;
+    $('selectDownsample').value = '1';
+    setVolume({ data, nz, ny, nx, dz, dy, dx, huMin: -1024, huMax: 1700, name: 'CT Mẫu — Khuyết sọ bên phải' }, true);
+    showStatus(
+      'Đã tải <strong>CT mẫu khuyết sọ bên phải</strong>, tự động tìm trục đối xứng, vá liền phần khuyết và tách riêng <strong>miếng vá màu xanh ngọc</strong>. ' +
+      'Bạn có thể nạp ngay thư mục CT thật của bạn để tự động vá &amp; xuất file <code>STL Miếng vá riêng</code>!',
+      'success'
+    );
+  }
+
+  // =========================================================================
+  // 4. 3D VOLUME HELPERS + SYMMETRY PLANE DETECTION + DEFECT ISOLATION
+  // =========================================================================
+  function getPlaneNormal(yawDeg, rollDeg) {
+    const a = yawDeg * Math.PI / 180, b = rollDeg * Math.PI / 180;
+    const nx = Math.cos(a) * Math.cos(b), ny = Math.sin(a) * Math.cos(b), nz = Math.sin(b);
+    const len = Math.hypot(nx, ny, nz) || 1;
+    return [nx / len, ny / len, nz / len];
+  }
+
+  function keepLargestComponent3D(mask, nz, ny, nx) {
+    const total = nz * ny * nx;
+    const visited = new Uint8Array(total);
+    const queue = new Int32Array(total);
+    let bestSeed = -1, bestSize = 0;
+    const nyx = ny * nx;
+
+    for (let i = 0; i < total; i++) {
+      if (!mask[i] || visited[i]) continue;
+      let head = 0, tail = 0;
+      queue[tail++] = i; visited[i] = 1;
+      while (head < tail) {
+        const cur = queue[head++];
+        const z = (cur / nyx) | 0, rem = cur - z * nyx, y = (rem / nx) | 0, x = rem - y * nx;
+        if (x > 0) { const nb = cur - 1; if (mask[nb] && !visited[nb]) { visited[nb] = 1; queue[tail++] = nb; } }
+        if (x + 1 < nx) { const nb = cur + 1; if (mask[nb] && !visited[nb]) { visited[nb] = 1; queue[tail++] = nb; } }
+        if (y > 0) { const nb = cur - nx; if (mask[nb] && !visited[nb]) { visited[nb] = 1; queue[tail++] = nb; } }
+        if (y + 1 < ny) { const nb = cur + nx; if (mask[nb] && !visited[nb]) { visited[nb] = 1; queue[tail++] = nb; } }
+        if (z > 0) { const nb = cur - nyx; if (mask[nb] && !visited[nb]) { visited[nb] = 1; queue[tail++] = nb; } }
+        if (z + 1 < nz) { const nb = cur + nyx; if (mask[nb] && !visited[nb]) { visited[nb] = 1; queue[tail++] = nb; } }
+      }
+      if (tail > bestSize) { bestSize = tail; bestSeed = i; }
+    }
+    const out = new Uint8Array(total);
+    if (bestSeed < 0) return out;
+    let head = 0, tail = 0;
+    queue[tail++] = bestSeed; out[bestSeed] = 1;
+    while (head < tail) {
+      const cur = queue[head++];
+      const z = (cur / nyx) | 0, rem = cur - z * nyx, y = (rem / nx) | 0, x = rem - y * nx;
+      if (x > 0) { const nb = cur - 1; if (mask[nb] && !out[nb]) { out[nb] = 1; queue[tail++] = nb; } }
+      if (x + 1 < nx) { const nb = cur + 1; if (mask[nb] && !out[nb]) { out[nb] = 1; queue[tail++] = nb; } }
+      if (y > 0) { const nb = cur - nx; if (mask[nb] && !out[nb]) { out[nb] = 1; queue[tail++] = nb; } }
+      if (y + 1 < ny) { const nb = cur + nx; if (mask[nb] && !out[nb]) { out[nb] = 1; queue[tail++] = nb; } }
+      if (z > 0) { const nb = cur - nyx; if (mask[nb] && !out[nb]) { out[nb] = 1; queue[tail++] = nb; } }
+      if (z + 1 < nz) { const nb = cur + nyx; if (mask[nb] && !out[nb]) { out[nb] = 1; queue[tail++] = nb; } }
+    }
+    return out;
+  }
+
+  function dilateMask3D(mask, nz, ny, nx, iters = 1) {
+    let cur = mask;
+    const nyx = ny * nx, total = nz * nyx;
+    for (let it = 0; it < iters; it++) {
+      const nxt = new Uint8Array(cur);
+      for (let z = 1; z < nz - 1; z++) {
+        for (let y = 1; y < ny - 1; y++) {
+          const row = z * nyx + y * nx;
+          for (let x = 1; x < nx - 1; x++) {
+            const i = row + x;
+            if (cur[i]) continue;
+            if (cur[i - 1] || cur[i + 1] || cur[i - nx] || cur[i + nx] || cur[i - nyx] || cur[i + nyx]) nxt[i] = 1;
+          }
+        }
+      }
+      cur = nxt;
+    }
+    return cur;
+  }
+
+  function erodeMask3D(mask, nz, ny, nx, iters = 1) {
+    let cur = mask;
+    const nyx = ny * nx;
+    for (let it = 0; it < iters; it++) {
+      const nxt = new Uint8Array(cur.length);
+      for (let z = 1; z < nz - 1; z++) {
+        for (let y = 1; y < ny - 1; y++) {
+          const row = z * nyx + y * nx;
+          for (let x = 1; x < nx - 1; x++) {
+            const i = row + x;
+            if (cur[i] && cur[i - 1] && cur[i + 1] && cur[i - nx] && cur[i + nx] && cur[i - nyx] && cur[i + nyx]) nxt[i] = 1;
+          }
+        }
+      }
+      cur = nxt;
+    }
+    return cur;
+  }
+
+  function buildDownsampledGrid(vol, step, useZMedian) {
+    const sx = Math.max(2, Math.floor(vol.nx / step));
+    const sy = Math.max(2, Math.floor(vol.ny / step));
+    const sz = Math.max(2, Math.floor(vol.nz / step));
+    const syx = sy * sx, total = sz * syx;
+    let grid = new Float32Array(total);
+    const nyx = vol.ny * vol.nx;
+
+    if (step === 1) {
+      for (let z = 0; z < sz; z++)
+        for (let y = 0; y < sy; y++) {
+          const sOff = z * nyx + y * vol.nx, dOff = z * syx + y * sx;
+          for (let x = 0; x < sx; x++) grid[dOff + x] = vol.data[sOff + x];
+        }
+    } else {
+      const inv = 1 / (step * step * step);
+      for (let z = 0; z < sz; z++) {
+        const z0 = z * step;
+        for (let y = 0; y < sy; y++) {
+          const y0 = y * step, dOff = z * syx + y * sx;
+          for (let x = 0; x < sx; x++) {
+            const x0 = x * step;
+            let sum = 0;
+            for (let dz = 0; dz < step; dz++) {
+              const rZ = (z0 + dz) * nyx;
+              for (let dy = 0; dy < step; dy++) {
+                const rY = rZ + (y0 + dy) * vol.nx + x0;
+                for (let dx = 0; dx < step; dx++) sum += vol.data[rY + dx];
+              }
+            }
+            grid[dOff + x] = sum * inv;
+          }
+        }
+      }
+    }
+
+    if (useZMedian && sz >= 3) {
+      const dst = new Float32Array(grid);
+      for (let z = 1; z < sz - 1; z++) {
+        const zOff = z * syx;
+        for (let i = 0; i < syx; i++) {
+          const a = grid[zOff - syx + i], b = grid[zOff + i], c = grid[zOff + syx + i];
+          dst[zOff + i] = Math.max(Math.min(a, b), Math.min(Math.max(a, b), c));
+        }
+      }
+      grid = dst;
+    }
+
+    return { grid, sx, sy, sz, spX: vol.dx * step, spY: vol.dy * step, spZ: vol.dz * step, step };
+  }
+
+  function sampleTrilinear(grid, sx, sy, sz, x, y, z, fillVal) {
+    if (x < 0 || y < 0 || z < 0 || x >= sx - 1 || y >= sy - 1 || z >= sz - 1) return fillVal;
+    const x0 = x | 0, y0 = y | 0, z0 = z | 0;
+    const fx = x - x0, fy = y - y0, fz = z - z0;
+    const syx = sy * sx;
+    const base = z0 * syx + y0 * sx + x0;
+    const c000 = grid[base], c100 = grid[base + 1];
+    const c010 = grid[base + sx], c110 = grid[base + sx + 1];
+    const c001 = grid[base + syx], c101 = grid[base + syx + 1];
+    const c011 = grid[base + syx + sx], c111 = grid[base + syx + sx + 1];
+    const c00 = c000 + fx * (c100 - c000), c10 = c010 + fx * (c110 - c010);
+    const c01 = c001 + fx * (c101 - c001), c11 = c011 + fx * (c111 - c011);
+    const c0 = c00 + fy * (c10 - c00), c1 = c01 + fy * (c11 - c01);
+    return c0 + fz * (c1 - c0);
+  }
+
+  // Coarse-to-fine automatic mid-sagittal symmetry plane detector (~60ms!)
+  function autoDetectSymmetryPlane(vol, huThreshold) {
+    const strideXY = Math.max(1, Math.floor(Math.max(vol.nx, vol.ny) / 64));
+    const strideZ = Math.max(1, Math.floor(vol.nz / 48));
+    const sx = Math.floor(vol.nx / strideXY), sy = Math.floor(vol.ny / strideXY), sz = Math.floor(vol.nz / strideZ);
+    const spX = vol.dx * strideXY, spY = vol.dy * strideXY, spZ = vol.dz * strideZ;
+    const syx = sy * sx, total = sz * syx, nyx = vol.ny * vol.nx;
+
+    let bone = new Uint8Array(total);
+    for (let z = 0; z < sz; z++)
+      for (let y = 0; y < sy; y++)
+        for (let x = 0; x < sx; x++)
+          if (vol.data[(z * strideZ) * nyx + (y * strideXY) * vol.nx + (x * strideXY)] >= huThreshold) bone[z * syx + y * sx + x] = 1;
+    bone = keepLargestComponent3D(bone, sz, sy, sx);
+
+    // Collect sparse bone voxel coordinates for ultra-fast Dice evaluation
+    const pts = [];
+    let sumX = 0;
+    for (let z = 0; z < sz; z++)
+      for (let y = 0; y < sy; y++)
+        for (let x = 0; x < sx; x++)
+          if (bone[z * syx + y * sx + x]) { pts.push(x * spX, y * spY, z * spZ); sumX += x * spX; }
+
+    const nPts = pts.length / 3;
+    if (nPts < 20) return { offsetX: 0, yawDeg: 0, rollDeg: 0, defectSide: 'right', dice: 0 };
+
+    const midX = (sx - 1) * 0.5 * spX, midY = (sy - 1) * 0.5 * spY, midZ = (sz - 1) * 0.5 * spZ;
+    const initOffX = Math.max(-30, Math.min(30, (sumX / nPts) - midX));
+    const invSpX = 1 / spX, invSpY = 1 / spY, invSpZ = 1 / spZ;
+
+    function evalDice(offX, yawDeg, rollDeg) {
+      const [nxN, nyN, nzN] = getPlaneNormal(yawDeg, rollDeg);
+      const cx = midX + offX;
+      let hit = 0;
+      for (let i = 0; i < pts.length; i += 3) {
+        const px = pts[i] - cx, py = pts[i + 1] - midY, pz = pts[i + 2] - midZ;
+        const d = px * nxN + py * nyN + pz * nzN;
+        const rx = Math.round((px - 2 * d * nxN + cx) * invSpX);
+        const ry = Math.round((py - 2 * d * nyN + midY) * invSpY);
+        const rz = Math.round((pz - 2 * d * nzN + midZ) * invSpZ);
+        if (rx >= 0 && rx < sx && ry >= 0 && ry < sy && rz >= 0 && rz < sz && bone[rz * syx + ry * sx + rx]) hit++;
+      }
+      return hit / nPts;
+    }
+
+    let bestOff = initOffX, bestYaw = 0, bestRoll = 0, bestScore = evalDice(bestOff, 0, 0);
+    // Stage 1: Coarse search
+    for (let off = initOffX - 18; off <= initOffX + 18; off += 3) {
+      for (let yaw = -12; yaw <= 12; yaw += 4) {
+        const s = evalDice(off, yaw, 0);
+        if (s > bestScore) { bestScore = s; bestOff = off; bestYaw = yaw; }
+      }
+    }
+    // Stage 2: Fine coordinate descent
+    for (const [stepO, stepA] of [[2.0, 2.0], [0.5, 0.5]]) {
+      for (let pass = 0; pass < 6; pass++) {
+        let improved = false;
+        for (const dO of [-stepO, 0, stepO]) {
+          for (const dY of [-stepA, 0, stepA]) {
+            for (const dR of [-stepA, 0, stepA]) {
+              if (!dO && !dY && !dR) continue;
+              const co = Math.max(-35, Math.min(35, bestOff + dO));
+              const cy = Math.max(-20, Math.min(20, bestYaw + dY));
+              const cr = Math.max(-15, Math.min(15, bestRoll + dR));
+              const s = evalDice(co, cy, cr);
+              if (s > bestScore + 1e-4) { bestScore = s; bestOff = co; bestYaw = cy; bestRoll = cr; improved = true; }
+            }
+          }
+        }
+        if (!improved) break;
+      }
+    }
+
+    // Auto-detect which side (upper half of cranium) has LESS bone mass -> defect side!
+    const [nxN, nyN, nzN] = getPlaneNormal(bestYaw, bestRoll);
+    const cx = midX + bestOff;
+    let massRight = 0, massLeft = 0;
+    for (let i = 0; i < pts.length; i += 3) {
+      if (pts[i + 2] < midZ) continue; // upper cranium only
+      const d = (pts[i] - cx) * nxN + (pts[i + 1] - midY) * nyN + (pts[i + 2] - midZ) * nzN;
+      if (d > 2.0) massRight++;
+      else if (d < -2.0) massLeft++;
+    }
+    return {
+      offsetX: Math.round(bestOff * 2) / 2,
+      yawDeg: Math.round(bestYaw * 2) / 2,
+      rollDeg: Math.round(bestRoll * 2) / 2,
+      defectSide: massRight < massLeft ? 'right' : 'left',
+      dice: bestScore,
+    };
+  }
+
+  // =========================================================================
+  // 5. CONTINUOUS-HU SMOOTH SURFACE NETS MESHER
+  // =========================================================================
+  function gaussianBlur3D(src, pz, py, px, sigma) {
+    if (sigma <= 0.05) return src;
+    const rad = Math.min(4, Math.max(1, Math.ceil(sigma * 2.2)));
+    const kernel = new Float32Array(rad * 2 + 1);
+    let sum = 0;
+    for (let i = -rad; i <= rad; i++) { const w = Math.exp(-(i * i) / (2 * sigma * sigma)); kernel[i + rad] = w; sum += w; }
+    for (let i = 0; i < kernel.length; i++) kernel[i] /= sum;
+
+    const pyx = py * px, total = pz * pyx, fillVal = src[0];
+    const tmpA = new Float32Array(total); tmpA.fill(fillVal);
+    const tmpB = new Float32Array(total); tmpB.fill(fillVal);
+
+    for (let z = 1; z < pz - 1; z++)
+      for (let y = 1; y < py - 1; y++) {
+        const row = z * pyx + y * px;
+        for (let x = 1; x < px - 1; x++) {
+          let acc = 0;
+          for (let k = -rad; k <= rad; k++) acc += src[row + Math.max(0, Math.min(px - 1, x + k))] * kernel[k + rad];
+          tmpA[row + x] = acc;
+        }
+      }
+    for (let z = 1; z < pz - 1; z++)
+      for (let y = 1; y < py - 1; y++) {
+        const row = z * pyx + y * px;
+        for (let x = 1; x < px - 1; x++) {
+          let acc = 0;
+          for (let k = -rad; k <= rad; k++) acc += tmpA[z * pyx + Math.max(0, Math.min(py - 1, y + k)) * px + x] * kernel[k + rad];
+          tmpB[row + x] = acc;
+        }
+      }
+    tmpA.fill(fillVal);
+    for (let z = 1; z < pz - 1; z++)
+      for (let y = 1; y < py - 1; y++) {
+        const row = z * pyx + y * px;
+        for (let x = 1; x < px - 1; x++) {
+          let acc = 0;
+          for (let k = -rad; k <= rad; k++) acc += tmpB[Math.max(0, Math.min(pz - 1, z + k)) * pyx + y * px + x] * kernel[k + rad];
+          tmpA[row + x] = acc;
+        }
+      }
+    return tmpA;
+  }
+
+  const CUBE_EDGES = [[0,1],[2,3],[4,5],[6,7],[0,2],[1,3],[4,6],[5,7],[0,4],[1,5],[2,6],[3,7]];
+
+  function meshFromContinuousHU(huGrid, sx, sy, sz, spX, spY, spZ, huMin, largestOnly, smoothIters, gaussianSigma) {
+    const px = sx + 2, py = sy + 2, pz = sz + 2;
+    const pyx = py * px, pTotal = pz * pyx, huSpan = 400.0;
+    const scalarField = new Float32Array(pTotal); scalarField.fill(-huSpan);
+    const mask = new Uint8Array(pTotal);
+    const syx = sy * sx;
+    let activeCount = 0;
+
+    for (let z = 0; z < sz; z++)
+      for (let y = 0; y < sy; y++) {
+        const sOff = z * syx + y * sx, dOff = (z + 1) * pyx + (y + 1) * px + 1;
+        for (let x = 0; x < sx; x++) {
+          const h = huGrid[sOff + x];
+          if (h >= huMin) { mask[dOff + x] = 1; activeCount++; }
+          scalarField[dOff + x] = Math.max(-huSpan, Math.min(huSpan, h - huMin));
+        }
+      }
+    if (activeCount === 0) return null;
+
+    if (largestOnly) {
+      const kept = keepLargestComponent3D(mask, pz, py, px);
+      for (let z = 1; z < pz - 1; z++)
+        for (let y = 1; y < py - 1; y++) {
+          const row = z * pyx + y * px;
+          for (let x = 1; x < px - 1; x++) {
+            const i = row + x;
+            if (kept[i]) continue;
+            const near = kept[i-1]||kept[i+1]||kept[i-px]||kept[i+px]||kept[i-pyx]||kept[i+pyx];
+            scalarField[i] = near ? Math.min(scalarField[i], -10) : -huSpan;
+          }
+        }
+    }
+
+    const field = gaussianBlur3D(scalarField, pz, py, px, gaussianSigma);
+    const cellToVert = new Int32Array(pTotal); cellToVert.fill(-1);
+    const vertsList = [], cornerVals = new Float32Array(8);
+
+    for (let z = 0; z < pz - 1; z++)
+      for (let y = 0; y < py - 1; y++)
+        for (let x = 0; x < px - 1; x++) {
+          const base = z * pyx + y * px + x;
+          cornerVals[0] = field[base]; cornerVals[1] = field[base+1];
+          cornerVals[2] = field[base+px]; cornerVals[3] = field[base+px+1];
+          cornerVals[4] = field[base+pyx]; cornerVals[5] = field[base+pyx+1];
+          cornerVals[6] = field[base+pyx+px]; cornerVals[7] = field[base+pyx+px+1];
+          let bits = 0;
+          for (let c = 0; c < 8; c++) if (cornerVals[c] >= 0) bits |= (1 << c);
+          if (bits === 0 || bits === 255) continue;
+          let cx = 0, cy = 0, cz = 0, cr = 0;
+          for (let e = 0; e < 12; e++) {
+            const a = CUBE_EDGES[e][0], b = CUBE_EDGES[e][1];
+            if (((bits >> a) & 1) === ((bits >> b) & 1)) continue;
+            const va = cornerVals[a], vb = cornerVals[b], dn = vb - va;
+            const t = Math.abs(dn) > 1e-6 ? Math.max(0, Math.min(1, -va / dn)) : 0.5;
+            cx += (a & 1) + t * ((b & 1) - (a & 1));
+            cy += ((a >> 1) & 1) + t * (((b >> 1) & 1) - ((a >> 1) & 1));
+            cz += ((a >> 2) & 1) + t * (((b >> 2) & 1) - ((a >> 2) & 1));
+            cr++;
+          }
+          if (cr > 0) {
+            const inv = 1 / cr;
+            cellToVert[base] = vertsList.length / 3;
+            vertsList.push((x - 1 + cx * inv) * spX, (y - 1 + cy * inv) * spY, (z - 1 + cz * inv) * spZ);
+          }
+        }
+
+    const facesList = [];
+    const emitQ = (a, b, c, d, flip) => {
+      if (a < 0 || b < 0 || c < 0 || d < 0) return;
+      if (!flip) facesList.push(a, b, c, a, c, d); else facesList.push(a, d, c, a, c, b);
+    };
+    for (let z = 1; z < pz - 1; z++)
+      for (let y = 1; y < py - 1; y++)
+        for (let x = 1; x < px - 1; x++) {
+          const base = z * pyx + y * px + x, in0 = field[base] >= 0;
+          if (in0 !== (field[base+1] >= 0)) emitQ(cellToVert[base-px-pyx], cellToVert[base-pyx], cellToVert[base], cellToVert[base-px], !in0);
+          if (in0 !== (field[base+px] >= 0)) emitQ(cellToVert[base-1-pyx], cellToVert[base-1], cellToVert[base], cellToVert[base-pyx], !in0);
+          if (in0 !== (field[base+pyx] >= 0)) emitQ(cellToVert[base-1-px], cellToVert[base-px], cellToVert[base], cellToVert[base-1], !in0);
+        }
+
+    const vertices = new Float32Array(vertsList), faces = new Uint32Array(facesList);
+    const nVerts = vertices.length / 3, nFaces = faces.length / 3;
+    if (nFaces === 0) return null;
+
+    if (smoothIters > 0) {
+      const accum = new Float32Array(nVerts * 3), counts = new Uint32Array(nVerts);
+      for (let f = 0; f < nFaces; f++) { counts[faces[f*3]] += 2; counts[faces[f*3+1]] += 2; counts[faces[f*3+2]] += 2; }
+      for (let iter = 0; iter < smoothIters; iter++) {
+        for (const lam of [0.5, -0.53]) {
+          accum.fill(0);
+          for (let f = 0; f < nFaces; f++) {
+            const i0 = faces[f*3]*3, i1 = faces[f*3+1]*3, i2 = faces[f*3+2]*3;
+            accum[i0]+=vertices[i1]+vertices[i2]; accum[i0+1]+=vertices[i1+1]+vertices[i2+1]; accum[i0+2]+=vertices[i1+2]+vertices[i2+2];
+            accum[i1]+=vertices[i0]+vertices[i2]; accum[i1+1]+=vertices[i0+1]+vertices[i2+1]; accum[i1+2]+=vertices[i0+2]+vertices[i2+2];
+            accum[i2]+=vertices[i0]+vertices[i1]; accum[i2+1]+=vertices[i0+1]+vertices[i1+1]; accum[i2+2]+=vertices[i0+2]+vertices[i1+2];
+          }
+          for (let v = 0; v < nVerts; v++) {
+            const c = counts[v]; if (!c) continue;
+            const inv = 1 / c, k = v * 3;
+            vertices[k] += lam * (accum[k]*inv - vertices[k]);
+            vertices[k+1] += lam * (accum[k+1]*inv - vertices[k+1]);
+            vertices[k+2] += lam * (accum[k+2]*inv - vertices[k+2]);
+          }
+        }
+      }
+    }
+
+    const vNormals = new Float32Array(nVerts * 3);
+    let minX = Infinity, minY = Infinity, minZ = Infinity, maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
+    for (let v = 0; v < nVerts; v++) {
+      const x = vertices[v*3], y = vertices[v*3+1], z = vertices[v*3+2];
+      if (x<minX) minX=x; if (x>maxX) maxX=x; if (y<minY) minY=y; if (y>maxY) maxY=y; if (z<minZ) minZ=z; if (z>maxZ) maxZ=z;
+    }
+    let signedVol = 0;
+    for (let f = 0; f < nFaces; f++) {
+      const i0 = faces[f*3]*3, i1 = faces[f*3+1]*3, i2 = faces[f*3+2]*3;
+      const x0=vertices[i0], y0=vertices[i0+1], z0=vertices[i0+2];
+      const x1=vertices[i1], y1=vertices[i1+1], z1=vertices[i1+2];
+      const x2=vertices[i2], y2=vertices[i2+1], z2=vertices[i2+2];
+      const ux=x1-x0, uy=y1-y0, uz=z1-z0, vx=x2-x0, vy=y2-y0, vz=z2-z0;
+      const nx=uy*vz-uz*vy, ny=uz*vx-ux*vz, nz=ux*vy-uy*vx;
+      vNormals[i0]+=nx; vNormals[i0+1]+=ny; vNormals[i0+2]+=nz;
+      vNormals[i1]+=nx; vNormals[i1+1]+=ny; vNormals[i1+2]+=nz;
+      vNormals[i2]+=nx; vNormals[i2+1]+=ny; vNormals[i2+2]+=nz;
+      signedVol += (x0*(y1*z2-z1*y2) + y0*(z1*x2-x1*z2) + z0*(x1*y2-y1*x2)) / 6;
+    }
+    for (let v = 0; v < nVerts; v++) {
+      const k = v*3, l = Math.hypot(vNormals[k], vNormals[k+1], vNormals[k+2]) || 1;
+      vNormals[k]/=l; vNormals[k+1]/=l; vNormals[k+2]/=l;
+    }
+    return { vertices, faces, vNormals, min: [minX, minY, minZ], max: [maxX, maxY, maxZ], bounds: [maxX-minX, maxY-minY, maxZ-minZ], volumeCm3: Math.abs(signedVol) / 1000 };
+  }
+
+  // Extract smooth Surface Nets mesh directly from a pre-padded (pz,py,px) continuous scalar field (iso = 0)
+  function meshFromPaddedScalar(field, sx, sy, sz, spX, spY, spZ, smoothIters) {
+    const px = sx + 2, py = sy + 2, pz = sz + 2, pyx = py * px, pTotal = pz * pyx;
+    const cellToVert = new Int32Array(pTotal); cellToVert.fill(-1);
+    const vertsList = [], cornerVals = new Float32Array(8);
+
+    for (let z = 0; z < pz - 1; z++)
+      for (let y = 0; y < py - 1; y++)
+        for (let x = 0; x < px - 1; x++) {
+          const base = z * pyx + y * px + x;
+          cornerVals[0] = field[base]; cornerVals[1] = field[base+1];
+          cornerVals[2] = field[base+px]; cornerVals[3] = field[base+px+1];
+          cornerVals[4] = field[base+pyx]; cornerVals[5] = field[base+pyx+1];
+          cornerVals[6] = field[base+pyx+px]; cornerVals[7] = field[base+pyx+px+1];
+          let bits = 0;
+          for (let c = 0; c < 8; c++) if (cornerVals[c] >= 0) bits |= (1 << c);
+          if (bits === 0 || bits === 255) continue;
+          let cx = 0, cy = 0, cz = 0, cr = 0;
+          for (let e = 0; e < 12; e++) {
+            const a = CUBE_EDGES[e][0], b = CUBE_EDGES[e][1];
+            if (((bits >> a) & 1) === ((bits >> b) & 1)) continue;
+            const va = cornerVals[a], vb = cornerVals[b], dn = vb - va;
+            const t = Math.abs(dn) > 1e-6 ? Math.max(0, Math.min(1, -va / dn)) : 0.5;
+            cx += (a & 1) + t * ((b & 1) - (a & 1));
+            cy += ((a >> 1) & 1) + t * (((b >> 1) & 1) - ((a >> 1) & 1));
+            cz += ((a >> 2) & 1) + t * (((b >> 2) & 1) - ((a >> 2) & 1));
+            cr++;
+          }
+          if (cr > 0) {
+            const inv = 1 / cr;
+            cellToVert[base] = vertsList.length / 3;
+            vertsList.push((x - 1 + cx * inv) * spX, (y - 1 + cy * inv) * spY, (z - 1 + cz * inv) * spZ);
+          }
+        }
+
+    const facesList = [];
+    const emitQ = (a, b, c, d, flip) => {
+      if (a < 0 || b < 0 || c < 0 || d < 0) return;
+      if (!flip) facesList.push(a, b, c, a, c, d); else facesList.push(a, d, c, a, c, b);
+    };
+    for (let z = 1; z < pz - 1; z++)
+      for (let y = 1; y < py - 1; y++)
+        for (let x = 1; x < px - 1; x++) {
+          const base = z * pyx + y * px + x, in0 = field[base] >= 0;
+          if (in0 !== (field[base+1] >= 0)) emitQ(cellToVert[base-px-pyx], cellToVert[base-pyx], cellToVert[base], cellToVert[base-px], !in0);
+          if (in0 !== (field[base+px] >= 0)) emitQ(cellToVert[base-1-pyx], cellToVert[base-1], cellToVert[base], cellToVert[base-pyx], !in0);
+          if (in0 !== (field[base+pyx] >= 0)) emitQ(cellToVert[base-1-px], cellToVert[base-px], cellToVert[base], cellToVert[base-1], !in0);
+        }
+
+    const vertices = new Float32Array(vertsList), faces = new Uint32Array(facesList);
+    const nVerts = vertices.length / 3, nFaces = faces.length / 3;
+    if (nFaces === 0) return null;
+
+    if (smoothIters > 0) {
+      const accum = new Float32Array(nVerts * 3), counts = new Uint32Array(nVerts);
+      for (let f = 0; f < nFaces; f++) { counts[faces[f*3]] += 2; counts[faces[f*3+1]] += 2; counts[faces[f*3+2]] += 2; }
+      for (let iter = 0; iter < smoothIters; iter++) {
+        for (const lam of [0.5, -0.53]) {
+          accum.fill(0);
+          for (let f = 0; f < nFaces; f++) {
+            const i0 = faces[f*3]*3, i1 = faces[f*3+1]*3, i2 = faces[f*3+2]*3;
+            accum[i0]+=vertices[i1]+vertices[i2]; accum[i0+1]+=vertices[i1+1]+vertices[i2+1]; accum[i0+2]+=vertices[i1+2]+vertices[i2+2];
+            accum[i1]+=vertices[i0]+vertices[i2]; accum[i1+1]+=vertices[i0+1]+vertices[i2+1]; accum[i1+2]+=vertices[i0+2]+vertices[i2+2];
+            accum[i2]+=vertices[i0]+vertices[i1]; accum[i2+1]+=vertices[i0+1]+vertices[i1+1]; accum[i2+2]+=vertices[i0+2]+vertices[i1+2];
+          }
+          for (let v = 0; v < nVerts; v++) {
+            const c = counts[v]; if (!c) continue;
+            const inv = 1 / c, k = v * 3;
+            vertices[k] += lam * (accum[k]*inv - vertices[k]);
+            vertices[k+1] += lam * (accum[k+1]*inv - vertices[k+1]);
+            vertices[k+2] += lam * (accum[k+2]*inv - vertices[k+2]);
+          }
+        }
+      }
+    }
+
+    const vNormals = new Float32Array(nVerts * 3);
+    let minX = Infinity, minY = Infinity, minZ = Infinity, maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
+    for (let v = 0; v < nVerts; v++) {
+      const x = vertices[v*3], y = vertices[v*3+1], z = vertices[v*3+2];
+      if (x<minX) minX=x; if (x>maxX) maxX=x; if (y<minY) minY=y; if (y>maxY) maxY=y; if (z<minZ) minZ=z; if (z>maxZ) maxZ=z;
+    }
+    let signedVol = 0;
+    for (let f = 0; f < nFaces; f++) {
+      const i0 = faces[f*3]*3, i1 = faces[f*3+1]*3, i2 = faces[f*3+2]*3;
+      const x0=vertices[i0], y0=vertices[i0+1], z0=vertices[i0+2];
+      const x1=vertices[i1], y1=vertices[i1+1], z1=vertices[i1+2];
+      const x2=vertices[i2], y2=vertices[i2+1], z2=vertices[i2+2];
+      const ux=x1-x0, uy=y1-y0, uz=z1-z0, vx=x2-x0, vy=y2-y0, vz=z2-z0;
+      const nx=uy*vz-uz*vy, ny=uz*vx-ux*vz, nz=ux*vy-uy*vx;
+      vNormals[i0]+=nx; vNormals[i0+1]+=ny; vNormals[i0+2]+=nz;
+      vNormals[i1]+=nx; vNormals[i1+1]+=ny; vNormals[i1+2]+=nz;
+      vNormals[i2]+=nx; vNormals[i2+1]+=ny; vNormals[i2+2]+=nz;
+      signedVol += (x0*(y1*z2-z1*y2) + y0*(z1*x2-x1*z2) + z0*(x1*y2-y1*x2)) / 6;
+    }
+    for (let v = 0; v < nVerts; v++) {
+      const k = v*3, l = Math.hypot(vNormals[k], vNormals[k+1], vNormals[k+2]) || 1;
+      vNormals[k]/=l; vNormals[k+1]/=l; vNormals[k+2]/=l;
+    }
+    return { vertices, faces, vNormals, min: [minX, minY, minZ], max: [maxX, maxY, maxZ], bounds: [maxX-minX, maxY-minY, maxZ-minZ], volumeCm3: Math.abs(signedVol) / 1000 };
+  }
+
+  // 360° Rim-Locked Harmonic Radial Warping -> matches mirrored skull surface FLUSH to real bone rim!
+  function computeRimLockedRadialWarp(origBone, mirBone, sx, sy, sz, spX, spY, spZ, zMinIdx) {
+    const nPhi = 128, nTheta = 64;
+    const syx = sy * sx;
+
+    // 1. Unbiased intracranial center O from symmetric union of upper cranial vault
+    let sumX = 0, sumY = 0, sumZ = 0, cnt = 0;
+    for (let z = zMinIdx; z < sz; z++)
+      for (let y = 0; y < sy; y++) {
+        const row = z * syx + y * sx;
+        for (let x = 0; x < sx; x++) {
+          if (origBone[row + x] || mirBone[row + x]) { sumX += x * spX; sumY += y * spY; sumZ += z * spZ; cnt++; }
+        }
+      }
+    if (cnt < 20) return { origin: [(sx-1)*0.5*spX, (sy-1)*0.5*spY, (sz-1)*0.5*spZ], deltaR: new Float32Array(nTheta * nPhi), nPhi, nTheta, meanShift: 0 };
+    const ox = sumX / cnt, oy = sumY / cnt, oz = Math.max(zMinIdx * spZ, (sumZ / cnt) - 6.0);
+
+    // 2. Outer radius spherical maps for both original and mirrored skulls
+    const rOrig = new Float32Array(nTheta * nPhi); rOrig.fill(-1);
+    const rMir = new Float32Array(nTheta * nPhi); rMir.fill(-1);
+    const inv2Pi = nPhi / (2 * Math.PI), invPi = nTheta / Math.PI;
+
+    for (let z = 0; z < sz; z++) {
+      const pz = z * spZ - oz;
+      for (let y = 0; y < sy; y++) {
+        const py = y * spY - oy;
+        const row = z * syx + y * sx;
+        for (let x = 0; x < sx; x++) {
+          const isO = origBone[row + x], isM = mirBone[row + x];
+          if (!isO && !isM) continue;
+          const px = x * spX - ox;
+          const r = Math.hypot(px, py, pz);
+          if (r <= 12.0) continue;
+          const phi = Math.atan2(py, px);
+          const theta = Math.asin(Math.max(-1, Math.min(1, pz / r)));
+          const ip = Math.max(0, Math.min(nPhi - 1, Math.floor((phi + Math.PI) * inv2Pi)));
+          const it = Math.max(0, Math.min(nTheta - 1, Math.floor((theta + Math.PI * 0.5) * invPi)));
+          const bi = it * nPhi + ip;
+          if (isO && r > rOrig[bi]) rOrig[bi] = r;
+          if (isM && r > rMir[bi]) rMir[bi] = r;
+        }
+      }
+    }
+
+    // 3. Extract clean rim anchors with 3x3 median denoising
+    const rawDiff = new Float32Array(nTheta * nPhi);
+    const fixed = new Uint8Array(nTheta * nPhi);
+    let fixedCnt = 0;
+    for (let i = 0; i < nTheta * nPhi; i++) {
+      if (rOrig[i] > 12 && rMir[i] > 12) {
+        const d = rOrig[i] - rMir[i];
+        if (Math.abs(d) <= 20) { rawDiff[i] = d; fixed[i] = 1; fixedCnt++; }
+      }
+    }
+    if (fixedCnt < 10) return { origin: [ox, oy, oz], deltaR: new Float32Array(nTheta * nPhi), nPhi, nTheta, meanShift: 0 };
+
+    const deltaR = new Float32Array(nTheta * nPhi);
+    const medBuf = [];
+    for (let it = 0; it < nTheta; it++) {
+      for (let ip = 0; ip < nPhi; ip++) {
+        const i = it * nPhi + ip;
+        if (!fixed[i]) continue;
+        medBuf.length = 0;
+        for (let dt = -1; dt <= 1; dt++) {
+          const tt = Math.max(0, Math.min(nTheta - 1, it + dt));
+          for (let dp = -1; dp <= 1; dp++) {
+            const pp = (ip + dp + nPhi) % nPhi;
+            const ni = tt * nPhi + pp;
+            if (fixed[ni]) medBuf.push(rawDiff[ni]);
+          }
+        }
+        medBuf.sort((a, b) => a - b);
+        deltaR[i] = medBuf[medBuf.length >> 1];
+      }
+    }
+
+    // 4. Unconditionally stable Jacobi harmonic Laplace interpolation across defect hole
+    const nxt = new Float32Array(deltaR);
+    for (let iter = 0; iter < 220; iter++) {
+      for (let it = 0; it < nTheta; it++) {
+        const itU = it > 0 ? it - 1 : 0;
+        const itD = it < nTheta - 1 ? it + 1 : nTheta - 1;
+        for (let ip = 0; ip < nPhi; ip++) {
+          const i = it * nPhi + ip;
+          if (fixed[i]) continue;
+          const ipL = (ip + nPhi - 1) % nPhi;
+          const ipR = (ip + 1) % nPhi;
+          nxt[i] = 0.25 * (deltaR[itU * nPhi + ip] + deltaR[itD * nPhi + ip] + deltaR[it * nPhi + ipL] + deltaR[it * nPhi + ipR]);
+        }
+      }
+      deltaR.set(nxt);
+    }
+
+    // 5. Gentle 2-pass spherical smoothing so surface warp is C2 smooth everywhere
+    for (let p = 0; p < 2; p++) {
+      for (let it = 0; it < nTheta; it++) {
+        const itU = it > 0 ? it - 1 : 0, itD = it < nTheta - 1 ? it + 1 : nTheta - 1;
+        for (let ip = 0; ip < nPhi; ip++) {
+          const i = it * nPhi + ip, ipL = (ip + nPhi - 1) % nPhi, ipR = (ip + 1) % nPhi;
+          nxt[i] = Math.max(-20, Math.min(20, 0.5 * deltaR[i] + 0.125 * (deltaR[itU*nPhi+ip] + deltaR[itD*nPhi+ip] + deltaR[it*nPhi+ipL] + deltaR[it*nPhi+ipR])));
+        }
+      }
+      deltaR.set(nxt);
+    }
+
+    let shiftSum = 0, shiftCnt = 0;
+    for (let i = 0; i < nTheta * nPhi; i++) {
+      if (rMir[i] > 12 && rOrig[i] <= 12) { shiftSum += deltaR[i]; shiftCnt++; }
+    }
+    return { origin: [ox, oy, oz], deltaR, nPhi, nTheta, meanShift: shiftCnt > 0 ? shiftSum / shiftCnt : 0 };
+  }
+
+  function sampleSphereBilinear(deltaR, nPhi, nTheta, phi, theta) {
+    let fp = ((phi + Math.PI) / (2 * Math.PI)) * nPhi - 0.5;
+    fp = ((fp % nPhi) + nPhi) % nPhi;
+    const ft = Math.max(0, Math.min(nTheta - 1.0001, ((theta + Math.PI * 0.5) / Math.PI) * nTheta - 0.5));
+    const p0 = Math.floor(fp), p1 = (p0 + 1) % nPhi, dp = fp - p0;
+    const t0 = Math.floor(ft), t1 = Math.min(nTheta - 1, t0 + 1), dt = ft - t0;
+    const v00 = deltaR[t0 * nPhi + p0], v10 = deltaR[t0 * nPhi + p1];
+    const v01 = deltaR[t1 * nPhi + p0], v11 = deltaR[t1 * nPhi + p1];
+    return (v00 + dp * (v10 - v00)) * (1 - dt) + (v01 + dp * (v11 - v01)) * dt;
+  }
+
+  // Main Cranioplasty Symmetry Pipeline v4 -> Rim-Locked 360° Flush Fitting + Zero-Gap Continuous-HU CSG
+  function runCranioplastyPipeline(vol, opts) {
+    const ds = buildDownsampledGrid(vol, opts.downsample, opts.zMedian);
+    const { grid, sx, sy, sz, spX, spY, spZ, step } = ds;
+    const syx = sy * sx, total = sz * syx;
+    const px = sx + 2, py = sy + 2, pz = sz + 2, pyx = py * px, pTotal = pz * pyx;
+    const huSpan = 400.0;
+
+    // 1. Original bone binary mask (largest component removes CT scanner table BEFORE mirroring!)
+    let origBone = new Uint8Array(total);
+    for (let i = 0; i < total; i++) if (grid[i] >= opts.huMin) origBone[i] = 1;
+    if (opts.largestOnly) origBone = keepLargestComponent3D(origBone, sz, sy, sx);
+
+    const skullSupport = opts.largestOnly ? dilateMask3D(origBone, sz, sy, sx, 2) : null;
+    const cleanGrid = new Float32Array(total);
+    if (skullSupport) {
+      for (let i = 0; i < total; i++) cleanGrid[i] = skullSupport[i] ? grid[i] : -1000;
+    } else cleanGrid.set(grid);
+
+    // 2. Initial mirrored skull across symmetry plane
+    const [nxN, nyN, nzN] = getPlaneNormal(opts.sym.yawDeg, opts.sym.rollDeg);
+    const cx = (sx - 1) * 0.5 * spX + opts.sym.offsetX;
+    const cy = (sy - 1) * 0.5 * spY;
+    const cz = (sz - 1) * 0.5 * spZ;
+    const invX = 1 / spX, invY = 1 / spY, invZ = 1 / spZ;
+    const wantRight = opts.sym.defectSide === 'right';
+    const zMinIdx = Math.floor(opts.sym.zMinFrac * sz);
+
+    const mirroredHU = new Float32Array(total); mirroredHU.fill(-1000);
+    const mirroredBone = new Uint8Array(total);
+
+    for (let z = 0; z < sz; z++) {
+      const zm = z * spZ - cz;
+      for (let y = 0; y < sy; y++) {
+        const ym = y * spY - cy;
+        const row = z * syx + y * sx;
+        for (let x = 0; x < sx; x++) {
+          const xm = x * spX - cx;
+          const sd = xm * nxN + ym * nyN + zm * nzN;
+          const rx = (xm - 2 * sd * nxN + cx) * invX;
+          const ry = (ym - 2 * sd * nyN + cy) * invY;
+          const rz = (zm - 2 * sd * nzN + cz) * invZ;
+          const h = sampleTrilinear(cleanGrid, sx, sy, sz, rx, ry, rz, -1000);
+          mirroredHU[row + x] = h;
+          if (h >= opts.huMin) mirroredBone[row + x] = 1;
+        }
+      }
+    }
+
+    // 3. Rim-Locked 360° Harmonic Radial Warping -> snaps mirrored skull FLUSH with real defect bone rim!
+    let meanRimShiftMm = 0;
+    const radialOffset = Number(opts.sym.radialOffsetMm || 0);
+    if (opts.sym.rimFitFlush || Math.abs(radialOffset) > 1e-3) {
+      const warp = opts.sym.rimFitFlush
+        ? computeRimLockedRadialWarp(origBone, mirroredBone, sx, sy, sz, spX, spY, spZ, zMinIdx)
+        : { origin: [(sx-1)*0.5*spX, (sy-1)*0.5*spY, (sz-1)*0.5*spZ], deltaR: null, nPhi: 128, nTheta: 64, meanShift: 0 };
+      meanRimShiftMm = warp.meanShift;
+      const [ox, oy, oz] = warp.origin;
+
+      mirroredHU.fill(-1000);
+      mirroredBone.fill(0);
+      for (let z = zMinIdx; z < sz; z++) {
+        const pzMm = z * spZ, vz = pzMm - oz;
+        for (let y = 0; y < sy; y++) {
+          const pyMm = y * spY, vy = pyMm - oy;
+          const row = z * syx + y * sx;
+          for (let x = 0; x < sx; x++) {
+            const pxMm = x * spX;
+            const sd0 = (pxMm - cx) * nxN + (pyMm - cy) * nyN + (pzMm - cz) * nzN;
+            if (wantRight ? (sd0 <= 0.5) : (sd0 >= -0.5)) continue;
+            const vx = pxMm - ox;
+            const r = Math.hypot(vx, vy, vz);
+            let dR = radialOffset;
+            if (warp.deltaR && r > 10.0) {
+              const phi = Math.atan2(vy, vx);
+              const theta = Math.asin(Math.max(-1, Math.min(1, vz / r)));
+              dR += sampleSphereBilinear(warp.deltaR, warp.nPhi, warp.nTheta, phi, theta);
+            }
+            const sc = r > 10.0 ? Math.max(0.15, (r - dR) / r) : 1.0;
+            const xw = ox + vx * sc, yw = oy + vy * sc, zw = oz + vz * sc;
+            const sdW = (xw - cx) * nxN + (yw - cy) * nyN + (zw - cz) * nzN;
+            const rx = (xw - 2 * sdW * nxN) * invX;
+            const ry = (yw - 2 * sdW * nyN) * invY;
+            const rz = (zw - 2 * sdW * nzN) * invZ;
+            const h = sampleTrilinear(cleanGrid, sx, sy, sz, rx, ry, rz, -1000);
+            mirroredHU[row + x] = h;
+            if (h >= opts.huMin) mirroredBone[row + x] = 1;
+          }
+        }
+      }
+    }
+
+    // 4. Build padded continuous-HU scalar fields & apply Gaussian BEFORE CSG cut (ZERO rim shrinkage!)
+    const padOrig = new Float32Array(pTotal); padOrig.fill(-huSpan);
+    const padMir = new Float32Array(pTotal); padMir.fill(-huSpan);
+    for (let z = 0; z < sz; z++)
+      for (let y = 0; y < sy; y++) {
+        const sOff = z * syx + y * sx, dOff = (z + 1) * pyx + (y + 1) * px + 1;
+        for (let x = 0; x < sx; x++) {
+          padOrig[dOff + x] = Math.max(-huSpan, Math.min(huSpan, cleanGrid[sOff + x] - opts.huMin));
+          padMir[dOff + x] = Math.max(-huSpan, Math.min(huSpan, mirroredHU[sOff + x] - opts.huMin));
+        }
+      }
+
+    const sOrig = gaussianBlur3D(padOrig, pz, py, px, opts.gaussianSigma);
+    const sMir = gaussianBlur3D(padMir, pz, py, px, opts.gaussianSigma);
+    const origMesh = meshFromPaddedScalar(sOrig, sx, sy, sz, spX, spY, spZ, opts.smoothIters);
+    if (!origMesh) throw new Error('Không tìm thấy mô xương với ngưỡng HU hiện tại.');
+
+    // 5. Isolate the single largest cranial defect ROI (excluding face/jaw/neck)
+    const mirDefectSide = new Uint8Array(total);
+    for (let z = zMinIdx; z < sz; z++) {
+      const zm = z * spZ - cz;
+      for (let y = 0; y < sy; y++) {
+        const ym = y * spY - cy, row = z * syx + y * sx;
+        for (let x = 0; x < sx; x++) {
+          if (!mirroredBone[row + x]) continue;
+          const sd = (x * spX - cx) * nxN + ym * nyN + zm * nzN;
+          if (wantRight ? (sd > 0.5) : (sd < -0.5)) mirDefectSide[row + x] = 1;
+        }
+      }
+    }
+
+    const origDil2 = dilateMask3D(origBone, sz, sy, sx, 2);
+    let coreDefect = new Uint8Array(total), coreCount = 0;
+    for (let i = 0; i < total; i++) if (mirDefectSide[i] && !origDil2[i]) { coreDefect[i] = 1; coreCount++; }
+    if (coreCount < 15) {
+      const origDil1 = dilateMask3D(origBone, sz, sy, sx, 1);
+      coreCount = 0;
+      for (let i = 0; i < total; i++) { const ok = (mirDefectSide[i] && !origDil1[i]) ? 1 : 0; coreDefect[i] = ok; coreCount += ok; }
+    }
+
+    let patchMesh = null, patchedFullMesh = null, patchMask = null, sPatchOut = null;
+    if (coreCount >= 10) {
+      const mainCore = keepLargestComponent3D(coreDefect, sz, sy, sx);
+      const overlapMm = Number(opts.sym.rimOverlapMm || 0);
+      const padIters = Math.max(4, Math.round(3.5 + Math.max(0, overlapMm) / Math.max(0.4, Math.min(spX, spY))));
+      const defectROI = dilateMask3D(mainCore, sz, sy, sx, padIters);
+
+      // Zero-Gap CSG scalar field: min(sMir, -sOrig + marginHU) strictly inside defectROI!
+      const marginHU = overlapMm * 260.0;
+      const sPatch = new Float32Array(pTotal); sPatch.fill(-huSpan);
+      const sFull = new Float32Array(sOrig);
+      const patchPosMask = new Uint8Array(pTotal);
+      patchMask = new Uint8Array(total);
+
+      for (let z = zMinIdx; z < sz; z++) {
+        const zm = z * spZ - cz;
+        for (let y = 0; y < sy; y++) {
+          const ym = y * spY - cy, row = z * syx + y * sx, pRow = (z + 1) * pyx + (y + 1) * px + 1;
+          for (let x = 0; x < sx; x++) {
+            const idx = row + x;
+            if (!defectROI[idx]) continue;
+            const sd = (x * spX - cx) * nxN + ym * nyN + zm * nzN;
+            if (wantRight ? (sd <= 0.5) : (sd >= -0.5)) continue;
+            const pi = pRow + x;
+            const val = Math.min(sMir[pi], -sOrig[pi] + marginHU);
+            sPatch[pi] = val;
+            if (val >= 0) { patchPosMask[pi] = 1; patchMask[idx] = 1; }
+            if (sMir[pi] > sFull[pi]) sFull[pi] = sMir[pi];
+          }
+        }
+      }
+
+      // Keep only largest connected positive island in sPatch (clean single implant!)
+      const pKeep = keepLargestComponent3D(patchPosMask, pz, py, px);
+      for (let z = 1; z < pz - 1; z++)
+        for (let y = 1; y < py - 1; y++) {
+          const row = z * pyx + y * px;
+          for (let x = 1; x < px - 1; x++) {
+            const pi = row + x;
+            if (pKeep[pi]) continue;
+            const near = pKeep[pi-1]||pKeep[pi+1]||pKeep[pi-px]||pKeep[pi+px]||pKeep[pi-pyx]||pKeep[pi+pyx];
+            sPatch[pi] = near ? Math.min(sPatch[pi], -5.0) : -huSpan;
+            patchMask[(z - 1) * syx + (y - 1) * sx + (x - 1)] = 0;
+          }
+        }
+
+      sPatchOut = sPatch;
+      // Use gentler Taubin on the patch (keeps rim crisp & zero-gap!)
+      patchMesh = meshFromPaddedScalar(sPatch, sx, sy, sz, spX, spY, spZ, Math.max(2, opts.smoothIters - 2));
+      patchedFullMesh = meshFromPaddedScalar(sFull, sx, sy, sz, spX, spY, spZ, opts.smoothIters);
+    }
+
+    return {
+      origMesh,
+      patchMesh,
+      patchedFullMesh,
+      meanRimShiftMm,
+      patchMaskInfo: patchMask ? { mask: patchMask, sx, sy, sz, step } : null,
+      editFields: {
+        sOrig,
+        sPatch: sPatchOut,
+        origBackup: new Float32Array(sOrig),
+        patchBackup: sPatchOut ? new Float32Array(sPatchOut) : null,
+        sx, sy, sz, spX, spY, spZ, step,
+      },
+    };
+  }
+
+  // =========================================================================
+  // 6. BINARY STL EXPORT
+  // =========================================================================
+  function exportBinarySTL(mesh, filename) {
+    const nFaces = mesh.faces.length / 3;
+    const buffer = new ArrayBuffer(84 + nFaces * 50);
+    const bytes = new Uint8Array(buffer);
+    const view = new DataView(buffer);
+    const header = `Antigravity Cranioplasty STL (1:1 mm) - ${filename}`;
+    for (let i = 0; i < header.length && i < 80; i++) bytes[i] = header.charCodeAt(i);
+    view.setUint32(80, nFaces, true);
+
+    const verts = mesh.vertices, faces = mesh.faces;
+    let off = 84;
+    for (let f = 0; f < nFaces; f++) {
+      const i0 = faces[f*3]*3, i1 = faces[f*3+1]*3, i2 = faces[f*3+2]*3;
+      const x0=verts[i0], y0=verts[i0+1], z0=verts[i0+2];
+      const x1=verts[i1], y1=verts[i1+1], z1=verts[i1+2];
+      const x2=verts[i2], y2=verts[i2+1], z2=verts[i2+2];
+      const ux=x1-x0, uy=y1-y0, uz=z1-z0, vx=x2-x0, vy=y2-y0, vz=z2-z0;
+      let nx=uy*vz-uz*vy, ny=uz*vx-ux*vz, nz=ux*vy-uy*vx;
+      const len = Math.hypot(nx, ny, nz) || 1;
+      nx/=len; ny/=len; nz/=len;
+      view.setFloat32(off, nx, true); view.setFloat32(off+4, ny, true); view.setFloat32(off+8, nz, true);
+      view.setFloat32(off+12, x0, true); view.setFloat32(off+16, y0, true); view.setFloat32(off+20, z0, true);
+      view.setFloat32(off+24, x1, true); view.setFloat32(off+28, y1, true); view.setFloat32(off+32, z1, true);
+      view.setFloat32(off+36, x2, true); view.setFloat32(off+40, y2, true); view.setFloat32(off+44, z2, true);
+      view.setUint16(off+48, 0, true);
+      off += 50;
+    }
+    const blob = new Blob([buffer], { type: 'application/octet-stream' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = filename;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showStatus(`Đã xuất <strong>${filename}</strong> (${(buffer.byteLength/1024).toFixed(1)} KB, ${nFaces.toLocaleString()} tam giác, tỷ lệ 1:1 mm).`, 'success');
+  }
+
+  // =========================================================================
+  // 7. 2D CT VIEWER WITH LIVE SYMMETRY AXIS + PATCH OVERLAY
+  // =========================================================================
+  let lastSliceMeta = null;
+
+  function drawSlice() {
+    const canvas = $('sliceCanvas');
+    const ctx = canvas.getContext('2d');
+    const vol = state.volume;
+    if (!vol) return;
+
+    let w, h, maxIdx, physW, physH;
+    if (state.axis === 'axial') { w = vol.nx; h = vol.ny; maxIdx = vol.nz - 1; physW = vol.nx * vol.dx; physH = vol.ny * vol.dy; }
+    else if (state.axis === 'coronal') { w = vol.nx; h = vol.nz; maxIdx = vol.ny - 1; physW = vol.nx * vol.dx; physH = vol.nz * vol.dz; }
+    else { w = vol.ny; h = vol.nz; maxIdx = vol.nx - 1; physW = vol.ny * vol.dy; physH = vol.nz * vol.dz; }
+
+    if (physW >= physH) {
+      canvas.style.width = '100%';
+      canvas.style.height = `${Math.max(18, Math.min(100, (physH / physW) * 100)).toFixed(1)}%`;
+    } else {
+      canvas.style.height = '100%';
+      canvas.style.width = `${Math.max(18, Math.min(100, (physW / physH) * 100)).toFixed(1)}%`;
+    }
+
+    const idx = Math.max(0, Math.min(maxIdx, state.sliceIndex));
+    state.sliceIndex = idx;
+    $('sliderSlice').max = String(maxIdx);
+    $('sliderSlice').value = String(idx);
+    $('sliceCounter').textContent = `${idx + 1} / ${maxIdx + 1}`;
+
+    canvas.width = w; canvas.height = h;
+    const img = ctx.createImageData(w, h);
+    const out = img.data;
+    const low = state.wl - state.ww / 2, invW = 255 / state.ww;
+    const nyx = vol.ny * vol.nx;
+    const pm = state.patchMaskInfo;
+    lastSliceMeta = { w, h, idx, axis: state.axis };
+
+    const ef = state.editFields;
+    const efPx = ef ? ef.sx + 2 : 0, efPyx = ef ? (ef.sy + 2) * efPx : 0;
+
+    for (let row = 0; row < h; row++) {
+      for (let col = 0; col < w; col++) {
+        let vx, vy, vz;
+        if (state.axis === 'axial') { vz = idx; vy = row; vx = col; }
+        else if (state.axis === 'coronal') { vz = vol.nz - 1 - row; vy = idx; vx = col; }
+        else { vz = vol.nz - 1 - row; vy = col; vx = idx; }
+
+        const hu = vol.data[vz * nyx + vy * vol.nx + vx];
+        const g = Math.max(0, Math.min(255, ((hu - low) * invW) | 0));
+        const p = (row * w + col) * 4;
+
+        let isPatch = false, isOrigBone = false;
+        if (state.overlayMask) {
+          if (ef) {
+            const ex = Math.min(ef.sx - 1, (vx / ef.step) | 0);
+            const ey = Math.min(ef.sy - 1, (vy / ef.step) | 0);
+            const ez = Math.min(ef.sz - 1, (vz / ef.step) | 0);
+            const pi = (ez + 1) * efPyx + (ey + 1) * efPx + (ex + 1);
+            if (ef.sPatch && ef.sPatch[pi] >= 0) isPatch = true;
+            else if (ef.sOrig && ef.sOrig[pi] >= 0) isOrigBone = true;
+          } else {
+            if (state.sym.showLine && pm) {
+              const px = Math.min(pm.sx - 1, (vx / pm.step) | 0);
+              const py = Math.min(pm.sy - 1, (vy / pm.step) | 0);
+              const pz = Math.min(pm.sz - 1, (vz / pm.step) | 0);
+              if (pm.mask[pz * pm.sy * pm.sx + py * pm.sx + px]) isPatch = true;
+            }
+            if (!isPatch && hu >= state.huMin) isOrigBone = true;
+          }
+        }
+
+        if (isPatch) {
+          // Warm surgical amber/orange highlight for reconstructed defect patch!
+          out[p] = Math.min(255, (g * 0.35 + 215) | 0);
+          out[p + 1] = Math.min(255, (g * 0.45 + 125) | 0);
+          out[p + 2] = (g * 0.25 + 15) | 0;
+        } else if (isOrigBone) {
+          out[p] = (g * 0.45 + 20) | 0;
+          out[p + 1] = Math.min(255, (g * 0.72 + 95) | 0);
+          out[p + 2] = Math.min(255, (g * 0.78 + 115) | 0);
+        } else {
+          out[p] = g; out[p + 1] = g; out[p + 2] = g;
+        }
+        out[p + 3] = 255;
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+
+    // Draw live symmetry axis line on Axial & Coronal views + Z-crop line on Coronal/Sagittal
+    if (state.sym.showLine) {
+      const [nxN, nyN, nzN] = getPlaneNormal(state.sym.yawDeg, state.sym.rollDeg);
+      const cx = (vol.nx - 1) * 0.5 * vol.dx + state.sym.offsetX;
+      const cy = (vol.ny - 1) * 0.5 * vol.dy;
+      const cz = (vol.nz - 1) * 0.5 * vol.dz;
+
+      ctx.save();
+      ctx.strokeStyle = '#f43f5e';
+      ctx.lineWidth = Math.max(1, w / 160);
+      ctx.setLineDash([Math.max(3, w / 35), Math.max(2, w / 55)]);
+
+      if (state.axis === 'axial' && Math.abs(nxN) > 0.1) {
+        const zm = idx * vol.dz - cz;
+        const xTop = (cx - (((0 - cy) * nyN) + zm * nzN) / nxN) / vol.dx;
+        const xBot = (cx - ((((vol.ny - 1) * vol.dy - cy) * nyN) + zm * nzN) / nxN) / vol.dx;
+        ctx.beginPath(); ctx.moveTo(xTop, 0); ctx.lineTo(xBot, h); ctx.stroke();
+      } else if (state.axis === 'coronal' && Math.abs(nxN) > 0.1) {
+        const ym = idx * vol.dy - cy;
+        const xTop = (cx - (ym * nyN + (((vol.nz - 1) * vol.dz - cz) * nzN)) / nxN) / vol.dx;
+        const xBot = (cx - (ym * nyN + ((0 - cz) * nzN)) / nxN) / vol.dx;
+        ctx.beginPath(); ctx.moveTo(xTop, 0); ctx.lineTo(xBot, h); ctx.stroke();
+      }
+
+      // Draw Z-min ROI cut line on Coronal & Sagittal
+      if (state.axis !== 'axial' && state.sym.zMinFrac > 0) {
+        const zCutRow = h - 1 - Math.round(state.sym.zMinFrac * (h - 1));
+        ctx.strokeStyle = '#f59e0b';
+        ctx.beginPath(); ctx.moveTo(0, zCutRow); ctx.lineTo(w, zCutRow); ctx.stroke();
+      }
+      ctx.restore();
+    }
+  }
+
+  // =========================================================================
+  // 7B. INTERACTIVE 2D CT SLICE EDITOR (Erase Brush / Lasso Cut / Paint Brush)
+  // =========================================================================
+  let dragging2D = false;
+  let hover2DClient = null;
+  let lasso2DScreenPts = [];
+  let lasso2DColRowPts = [];
+  let brush2DTouchedCount = 0;
+
+  function sliceEventToVoxel(e) {
+    const vol = state.volume;
+    if (!vol || !lastSliceMeta) return null;
+    const rect = $('sliceCanvas').getBoundingClientRect();
+    if (rect.width < 4 || rect.height < 4) return null;
+    const fx = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+    const fy = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
+    const col = Math.min(lastSliceMeta.w - 1, Math.floor(fx * lastSliceMeta.w));
+    const row = Math.min(lastSliceMeta.h - 1, Math.floor(fy * lastSliceMeta.h));
+    let vx = 0, vy = 0, vz = 0;
+    if (lastSliceMeta.axis === 'axial') { vz = lastSliceMeta.idx; vy = row; vx = col; }
+    else if (lastSliceMeta.axis === 'coronal') { vz = vol.nz - 1 - row; vy = lastSliceMeta.idx; vx = col; }
+    else { vz = vol.nz - 1 - row; vy = col; vx = lastSliceMeta.idx; }
+    return { col, row, vx, vy, vz, mmX: vx * vol.dx, mmY: vy * vol.dy, mmZ: vz * vol.dz, rect };
+  }
+
+  function apply2DBrushAt(mmX, mmY, mmZ, radiusMm, target, mode, depthMode, axis) {
+    const ef = state.editFields, field = getActiveField(target);
+    if (!ef || !field) return 0;
+    const { sx, sy, sz, spX, spY, spZ } = ef;
+    const px = sx + 2, py = sy + 2, pyx = py * px;
+    const r2 = radiusMm * radiusMm;
+
+    let x0 = Math.max(0, Math.floor((mmX - radiusMm) / spX)), x1 = Math.min(sx - 1, Math.ceil((mmX + radiusMm) / spX));
+    let y0 = Math.max(0, Math.floor((mmY - radiusMm) / spY)), y1 = Math.min(sy - 1, Math.ceil((mmY + radiusMm) / spY));
+    let z0 = Math.max(0, Math.floor((mmZ - radiusMm) / spZ)), z1 = Math.min(sz - 1, Math.ceil((mmZ + radiusMm) / spZ));
+
+    if (depthMode === 'single') {
+      if (axis === 'axial') { const zc = Math.max(0, Math.min(sz - 1, Math.round(mmZ / spZ))); z0 = z1 = zc; }
+      else if (axis === 'coronal') { const yc = Math.max(0, Math.min(sy - 1, Math.round(mmY / spY))); y0 = y1 = yc; }
+      else { const xc = Math.max(0, Math.min(sx - 1, Math.round(mmX / spX))); x0 = x1 = xc; }
+    } else if (depthMode === 'all') {
+      if (axis === 'axial') { z0 = 0; z1 = sz - 1; }
+      else if (axis === 'coronal') { y0 = 0; y1 = sy - 1; }
+      else { x0 = 0; x1 = sx - 1; }
+    }
+
+    let changed = 0;
+    for (let z = z0; z <= z1; z++) {
+      const dz = (depthMode === 'sphere' || axis !== 'axial') ? (z * spZ - mmZ) : 0;
+      for (let y = y0; y <= y1; y++) {
+        const dy = (depthMode === 'sphere' || axis !== 'coronal') ? (y * spY - mmY) : 0;
+        const pRow = (z + 1) * pyx + (y + 1) * px + 1;
+        for (let x = x0; x <= x1; x++) {
+          const dx = (depthMode === 'sphere' || axis !== 'sagittal') ? (x * spX - mmX) : 0;
+          const d2 = dx*dx + dy*dy + dz*dz;
+          if (d2 > r2) continue;
+          const pi = pRow + x;
+          const distIn = radiusMm - Math.sqrt(d2);
+          if (mode === 'erase2d') {
+            if (field[pi] >= 0) changed++;
+            field[pi] = Math.min(field[pi], -distIn * 220.0 - 20.0);
+          } else if (mode === 'paint2d') {
+            if (field[pi] < 0) changed++;
+            field[pi] = Math.max(field[pi], Math.min(350.0, distIn * 220.0 + 40.0));
+          }
+        }
+      }
+    }
+    return changed;
+  }
+
+  function apply2DLassoCut(polyColRow, target, depthMode, axis, sliceIdx) {
+    const vol = state.volume, ef = state.editFields, field = getActiveField(target);
+    if (!vol || !ef || !field || polyColRow.length < 3) return 0;
+    pushUndoSnapshot(target);
+
+    let minC = Infinity, maxC = -Infinity, minR = Infinity, maxR = -Infinity;
+    for (const [c, r] of polyColRow) { if (c<minC) minC=c; if (c>maxC) maxC=c; if (r<minR) minR=r; if (r>maxR) maxR=r; }
+
+    const { sx, sy, sz, spX, spY, spZ, step } = ef;
+    const px = sx + 2, py = sy + 2, pyx = py * px;
+    let carved = 0;
+
+    // Determine depth range in editFields space
+    let dMin = 0, dMax = 0;
+    const curD = Math.round(sliceIdx / step);
+    const halfD = depthMode === 'sphere' ? Math.max(1, Math.round(state.brush2dMm / (axis === 'axial' ? spZ : axis === 'coronal' ? spY : spX))) : 0;
+    if (axis === 'axial') {
+      dMin = depthMode === 'all' ? 0 : Math.max(0, curD - halfD);
+      dMax = depthMode === 'all' ? sz - 1 : Math.min(sz - 1, curD + halfD);
+      for (let y = 0; y < sy; y++) {
+        const rVol = y * step;
+        if (rVol < minR - step || rVol > maxR + step) continue;
+        for (let x = 0; x < sx; x++) {
+          const cVol = x * step;
+          if (cVol < minC - step || cVol > maxC + step) continue;
+          if (!pointInPolygon2D(cVol, rVol, polyColRow)) continue;
+          for (let z = dMin; z <= dMax; z++) {
+            const pi = (z + 1) * pyx + (y + 1) * px + (x + 1);
+            if (field[pi] >= 0) carved++;
+            field[pi] = -400.0;
+          }
+        }
+      }
+    } else if (axis === 'coronal') {
+      dMin = depthMode === 'all' ? 0 : Math.max(0, curD - halfD);
+      dMax = depthMode === 'all' ? sy - 1 : Math.min(sy - 1, curD + halfD);
+      for (let z = 0; z < sz; z++) {
+        const rVol = vol.nz - 1 - z * step;
+        if (rVol < minR - step || rVol > maxR + step) continue;
+        for (let x = 0; x < sx; x++) {
+          const cVol = x * step;
+          if (cVol < minC - step || cVol > maxC + step) continue;
+          if (!pointInPolygon2D(cVol, rVol, polyColRow)) continue;
+          for (let y = dMin; y <= dMax; y++) {
+            const pi = (z + 1) * pyx + (y + 1) * px + (x + 1);
+            if (field[pi] >= 0) carved++;
+            field[pi] = -400.0;
+          }
+        }
+      }
+    } else {
+      dMin = depthMode === 'all' ? 0 : Math.max(0, curD - halfD);
+      dMax = depthMode === 'all' ? sx - 1 : Math.min(sx - 1, curD + halfD);
+      for (let z = 0; z < sz; z++) {
+        const rVol = vol.nz - 1 - z * step;
+        if (rVol < minR - step || rVol > maxR + step) continue;
+        for (let y = 0; y < sy; y++) {
+          const cVol = y * step;
+          if (cVol < minC - step || cVol > maxC + step) continue;
+          if (!pointInPolygon2D(cVol, rVol, polyColRow)) continue;
+          for (let x = dMin; x <= dMax; x++) {
+            const pi = (z + 1) * pyx + (y + 1) * px + (x + 1);
+            if (field[pi] >= 0) carved++;
+            field[pi] = -400.0;
+          }
+        }
+      }
+    }
+
+    commitFieldEdit(target, 'Khoanh xóa 2D CT');
+    return carved;
+  }
+
+  function drawSliceHud() {
+    const hud = $('sliceHud');
+    const cRect = $('sliceContainer').getBoundingClientRect();
+    const sRect = $('sliceCanvas').getBoundingClientRect();
+    const dpr = window.devicePixelRatio || 1;
+    const w = Math.max(1, Math.round(cRect.width * dpr)), h = Math.max(1, Math.round(cRect.height * dpr));
+    if (hud.width !== w || hud.height !== h) { hud.width = w; hud.height = h; }
+    const ctx = hud.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, cRect.width, cRect.height);
+
+    const vol = state.volume;
+    if (!vol || !lastSliceMeta) return;
+
+    // Brush preview circle on hover
+    if (hover2DClient && (state.editTool2D === 'erase2d' || state.editTool2D === 'paint2d')) {
+      const physW = state.axis === 'sagittal' ? vol.ny * vol.dy : vol.nx * vol.dx;
+      const pxPerMm = sRect.width / Math.max(1, physW);
+      const rPx = Math.max(4, state.brush2dMm * pxPerMm);
+      const cx = hover2DClient[0] - cRect.left, cy = hover2DClient[1] - cRect.top;
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(cx, cy, rPx, 0, Math.PI * 2);
+      ctx.strokeStyle = state.editTool2D === 'erase2d' ? '#f43f5e' : '#22c55e';
+      ctx.fillStyle = state.editTool2D === 'erase2d' ? 'rgba(244,63,94,0.14)' : 'rgba(34,197,94,0.14)';
+      ctx.lineWidth = 1.6;
+      ctx.fill();
+      ctx.setLineDash([4, 3]);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Lasso polygon while dragging
+    if (dragging2D && state.editTool2D === 'lasso2d' && lasso2DScreenPts.length >= 2) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(lasso2DScreenPts[0][0] - cRect.left, lasso2DScreenPts[0][1] - cRect.top);
+      for (let i = 1; i < lasso2DScreenPts.length; i++) {
+        ctx.lineTo(lasso2DScreenPts[i][0] - cRect.left, lasso2DScreenPts[i][1] - cRect.top);
+      }
+      ctx.closePath();
+      ctx.fillStyle = 'rgba(244, 63, 94, 0.22)';
+      ctx.fill();
+      ctx.strokeStyle = '#f43f5e';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([5, 3]);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  const sliceCanvasEl = $('sliceCanvas');
+  sliceCanvasEl.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 || state.editTool2D === 'view') return;
+    const hit = sliceEventToVoxel(e);
+    if (!hit || !state.editFields) return;
+    if (!getActiveField(state.editTarget)) {
+      showStatus('Chưa có dữ liệu của đối tượng đang chọn để chỉnh sửa.', 'warning');
+      return;
+    }
+    sliceCanvasEl.setPointerCapture(e.pointerId);
+    dragging2D = true;
+    hover2DClient = [e.clientX, e.clientY];
+
+    if (state.editTool2D === 'lasso2d') {
+      lasso2DScreenPts = [[e.clientX, e.clientY]];
+      lasso2DColRowPts = [[hit.col, hit.row]];
+      drawSliceHud();
+    } else {
+      pushUndoSnapshot(state.editTarget);
+      brush2DTouchedCount = apply2DBrushAt(hit.mmX, hit.mmY, hit.mmZ, state.brush2dMm, state.editTarget, state.editTool2D, state.depth2D, state.axis);
+      drawSlice();
+      drawSliceHud();
+    }
+  });
+
+  sliceCanvasEl.addEventListener('pointermove', (e) => {
+    const vol = state.volume;
+    const hit = sliceEventToVoxel(e);
+    if (vol && hit) {
+      const hu = vol.data[hit.vz * vol.ny * vol.nx + hit.vy * vol.nx + hit.vx];
+      $('probeReadout').textContent = `(${hit.vx}, ${hit.vy}, ${hit.vz}) · ${Math.round(hu)} HU`;
+    }
+    hover2DClient = [e.clientX, e.clientY];
+
+    if (!dragging2D) {
+      if (state.editTool2D !== 'view') drawSliceHud();
+      return;
+    }
+    if (!hit) return;
+
+    if (state.editTool2D === 'lasso2d') {
+      const prev = lasso2DScreenPts[lasso2DScreenPts.length - 1];
+      if (Math.hypot(e.clientX - prev[0], e.clientY - prev[1]) >= 4) {
+        lasso2DScreenPts.push([e.clientX, e.clientY]);
+        lasso2DColRowPts.push([hit.col, hit.row]);
+        drawSliceHud();
+      }
+    } else if (state.editTool2D === 'erase2d' || state.editTool2D === 'paint2d') {
+      brush2DTouchedCount += apply2DBrushAt(hit.mmX, hit.mmY, hit.mmZ, state.brush2dMm, state.editTarget, state.editTool2D, state.depth2D, state.axis);
+      drawSlice();
+      drawSliceHud();
+    }
+  });
+
+  sliceCanvasEl.addEventListener('pointerleave', () => {
+    hover2DClient = null;
+    if (!dragging2D) drawSliceHud();
+  });
+
+  sliceCanvasEl.addEventListener('pointerup', () => {
+    if (!dragging2D) return;
+    dragging2D = false;
+    if (state.editTool2D === 'lasso2d' && lasso2DColRowPts.length >= 3) {
+      const n = apply2DLassoCut(lasso2DColRowPts, state.editTarget, state.depth2D, state.axis, state.sliceIndex);
+      if (n > 0) showStatus(`Đã khoanh xóa <strong>${n.toLocaleString()} voxel</strong> trên ảnh CT 2D và tự động cập nhật mô hình 3D.`, 'success');
+    } else if (state.editTool2D === 'erase2d' || state.editTool2D === 'paint2d') {
+      commitFieldEdit(state.editTarget, state.editTool2D === 'erase2d' ? 'Xóa trên CT 2D' : 'Tô thêm CT 2D');
+      if (brush2DTouchedCount > 0) {
+        showStatus(`Đã ${state.editTool2D === 'erase2d' ? 'xóa' : 'tô thêm'} <strong>${brush2DTouchedCount.toLocaleString()} voxel</strong> trên lát CT 2D và cập nhật 3D.`, 'success');
+      }
+    }
+    lasso2DScreenPts = []; lasso2DColRowPts = []; brush2DTouchedCount = 0;
+    drawSliceHud();
+  });
+
+  sliceCanvasEl.addEventListener('wheel', (e) => {
+    if (!state.volume) return;
+    e.preventDefault(); state.sliceIndex += e.deltaY > 0 ? 1 : -1; drawSlice(); drawSliceHud();
+  }, { passive: false });
+
+  // =========================================================================
+  // 8. DUAL-MESH MULTI-COLOR WEBGL 3D VIEWER
+  // =========================================================================
+  let gl = null, glProg = null, glHasUint32 = false;
+  const glMeshes = { orig: null, patch: null, full: null };
+
+  function initWebGL() {
+    gl = $('glCanvas').getContext('webgl', { antialias: true, alpha: false, preserveDrawingBuffer: true });
+    if (!gl) return false;
+    glHasUint32 = !!gl.getExtension('OES_element_index_uint');
+
+    const vsSrc = `
+      attribute vec3 aPos; attribute vec3 aNorm;
+      uniform mat4 uMVP; uniform mat3 uNormalMat;
+      varying vec3 vNorm;
+      void main() { vNorm = normalize(uNormalMat * aNorm); gl_Position = uMVP * vec4(aPos, 1.0); }
+    `;
+    const fsSrc = `
+      precision mediump float;
+      varying vec3 vNorm;
+      uniform vec3 uBaseColor;
+      uniform int uMode;
+      void main() {
+        vec3 n = normalize(vNorm);
+        if (!gl_FrontFacing) n = -n;
+        vec3 l1 = normalize(vec3(0.55, 0.72, 0.85));
+        vec3 l2 = normalize(vec3(-0.65, -0.3, 0.45));
+        vec3 vd = vec3(0.0, 0.0, 1.0);
+        float d1 = max(dot(n, l1), 0.0);
+        float d2 = max(dot(n, l2), 0.0) * 0.35;
+        float sp = pow(max(dot(n, normalize(l1 + vd)), 0.0), 28.0) * 0.24;
+        float rim = pow(1.0 - max(dot(n, vd), 0.0), 2.4);
+        if (uMode == 2) {
+          gl_FragColor = vec4(mix(uBaseColor * 0.4, uBaseColor * 1.15, rim), 0.28 + rim * 0.62);
+        } else if (uMode == 1) {
+          gl_FragColor = vec4(uBaseColor, 0.9);
+        } else {
+          gl_FragColor = vec4(uBaseColor * (0.28 + d1 * 0.68 + d2) + vec3(sp) + uBaseColor * 0.14 * rim, 1.0);
+        }
+      }
+    `;
+    const compile = (t, s) => { const sh = gl.createShader(t); gl.shaderSource(sh, s); gl.compileShader(sh); return sh; };
+    const prog = gl.createProgram();
+    gl.attachShader(prog, compile(gl.VERTEX_SHADER, vsSrc));
+    gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, fsSrc));
+    gl.linkProgram(prog);
+    glProg = {
+      prog,
+      aPos: gl.getAttribLocation(prog, 'aPos'), aNorm: gl.getAttribLocation(prog, 'aNorm'),
+      uMVP: gl.getUniformLocation(prog, 'uMVP'), uNormalMat: gl.getUniformLocation(prog, 'uNormalMat'),
+      uBaseColor: gl.getUniformLocation(prog, 'uBaseColor'), uMode: gl.getUniformLocation(prog, 'uMode'),
+    };
+    return true;
+  }
+
+  function freeGLSlot(key) {
+    const b = glMeshes[key];
+    if (!b || !gl) return;
+    gl.deleteBuffer(b.pos); gl.deleteBuffer(b.norm); gl.deleteBuffer(b.idx); gl.deleteBuffer(b.wire);
+    glMeshes[key] = null;
+  }
+
+  function createGLSlot(key, mesh, frame) {
+    freeGLSlot(key);
+    if (!mesh || (!gl && !initWebGL())) return;
+    const nVerts = mesh.vertices.length / 3, nFaces = mesh.faces.length / 3;
+    const normPos = new Float32Array(nVerts * 3), normNrm = new Float32Array(nVerts * 3);
+    for (let i = 0; i < nVerts; i++) {
+      const k = i * 3;
+      normPos[k] = (mesh.vertices[k] - frame.cx) * frame.scale;
+      normPos[k + 1] = (mesh.vertices[k + 2] - frame.cz) * frame.scale;
+      normPos[k + 2] = -(mesh.vertices[k + 1] - frame.cy) * frame.scale;
+      normNrm[k] = mesh.vNormals[k]; normNrm[k + 1] = mesh.vNormals[k + 2]; normNrm[k + 2] = -mesh.vNormals[k + 1];
+    }
+    const posBuf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, posBuf); gl.bufferData(gl.ARRAY_BUFFER, normPos, gl.STATIC_DRAW);
+    const normBuf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, normBuf); gl.bufferData(gl.ARRAY_BUFFER, normNrm, gl.STATIC_DRAW);
+
+    const useU32 = glHasUint32 && nVerts > 65535;
+    const wireStride = nFaces > 40000 ? 2 : 1;
+    const wireArr = useU32 ? new Uint32Array(Math.ceil(nFaces / wireStride) * 6) : new Uint16Array(Math.ceil(nFaces / wireStride) * 6);
+    let wi = 0;
+    for (let f = 0; f < nFaces; f += wireStride) {
+      const a = mesh.faces[f*3], b = mesh.faces[f*3+1], c = mesh.faces[f*3+2];
+      wireArr[wi++]=a; wireArr[wi++]=b; wireArr[wi++]=b; wireArr[wi++]=c; wireArr[wi++]=c; wireArr[wi++]=a;
+    }
+    const wireBuf = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, wireBuf); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, wireArr, gl.STATIC_DRAW);
+    const idxBuf = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, idxBuf); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, useU32 ? mesh.faces : new Uint16Array(mesh.faces), gl.STATIC_DRAW);
+
+    glMeshes[key] = { pos: posBuf, norm: normBuf, idx: idxBuf, wire: wireBuf, idxCount: mesh.faces.length, wireCount: wi, idxType: useU32 ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT };
+  }
+
+  function uploadAllMeshesToGL(keepFrame = false) {
+    const ref = state.patchedFullMesh || state.origMesh || state.patchMesh;
+    if (!ref) return;
+    if (!keepFrame || !state.glFrame) {
+      state.glFrame = {
+        cx: (ref.min[0] + ref.max[0]) * 0.5,
+        cy: (ref.min[1] + ref.max[1]) * 0.5,
+        cz: (ref.min[2] + ref.max[2]) * 0.5,
+        scale: 1.65 / Math.max(ref.bounds[0], ref.bounds[1], ref.bounds[2], 1e-4),
+      };
+    }
+    createGLSlot('orig', state.origMesh, state.glFrame);
+    createGLSlot('patch', state.patchMesh, state.glFrame);
+    createGLSlot('full', state.patchedFullMesh, state.glFrame);
+  }
+
+  function mat4Perspective(fov, asp, near, far) {
+    const f = 1 / Math.tan(fov / 2), nf = 1 / (near - far);
+    return new Float32Array([f/asp,0,0,0, 0,f,0,0, 0,0,(far+near)*nf,-1, 0,0,2*far*near*nf,0]);
+  }
+  function mat4Mul(a, b) {
+    const o = new Float32Array(16);
+    for (let c=0;c<4;c++) for (let r=0;r<4;r++) o[c*4+r]=a[r]*b[c*4]+a[4+r]*b[c*4+1]+a[8+r]*b[c*4+2]+a[12+r]*b[c*4+3];
+    return o;
+  }
+  function mat4Invert(m) {
+    const inv = new Float32Array(16);
+    const m00=m[0],m01=m[1],m02=m[2],m03=m[3], m10=m[4],m11=m[5],m12=m[6],m13=m[7];
+    const m20=m[8],m21=m[9],m22=m[10],m23=m[11], m30=m[12],m31=m[13],m32=m[14],m33=m[15];
+    const b00=m00*m11-m01*m10, b01=m00*m12-m02*m10, b02=m00*m13-m03*m10;
+    const b03=m01*m12-m02*m11, b04=m01*m13-m03*m11, b05=m02*m13-m03*m12;
+    const b06=m20*m31-m21*m30, b07=m20*m32-m22*m30, b08=m20*m33-m23*m30;
+    const b09=m21*m32-m22*m31, b10=m21*m33-m23*m31, b11=m22*m33-m23*m32;
+    let det = b00*b11 - b01*b10 + b02*b09 + b03*b08 - b04*b07 + b05*b06;
+    if (Math.abs(det) < 1e-12) return null;
+    det = 1 / det;
+    inv[0]=(m11*b11-m12*b10+m13*b09)*det; inv[1]=(m02*b10-m01*b11-m03*b09)*det;
+    inv[2]=(m31*b05-m32*b04+m33*b03)*det; inv[3]=(m22*b04-m21*b05-m23*b03)*det;
+    inv[4]=(m12*b08-m10*b11-m13*b07)*det; inv[5]=(m00*b11-m02*b08+m03*b07)*det;
+    inv[6]=(m32*b02-m30*b05-m33*b01)*det; inv[7]=(m20*b05-m22*b02+m23*b01)*det;
+    inv[8]=(m10*b10-m11*b08+m13*b06)*det; inv[9]=(m01*b08-m00*b10-m03*b06)*det;
+    inv[10]=(m30*b04-m31*b02+m33*b00)*det; inv[11]=(m21*b02-m20*b04-m23*b00)*det;
+    inv[12]=(m11*b07-m10*b09-m12*b06)*det; inv[13]=(m00*b09-m01*b07+m02*b06)*det;
+    inv[14]=(m31*b01-m30*b03-m32*b00)*det; inv[15]=(m20*b03-m21*b01+m22*b00)*det;
+    return inv;
+  }
+
+  function drawGLSlot(buf, colorRgb) {
+    if (!buf) return;
+    gl.uniform3fv(glProg.uBaseColor, colorRgb);
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf.pos);
+    gl.enableVertexAttribArray(glProg.aPos); gl.vertexAttribPointer(glProg.aPos, 3, gl.FLOAT, false, 0, 0);
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf.norm);
+    gl.enableVertexAttribArray(glProg.aNorm); gl.vertexAttribPointer(glProg.aNorm, 3, gl.FLOAT, false, 0, 0);
+
+    if (state.renderMode === 'xray') {
+      gl.uniform1i(glProg.uMode, 2);
+      gl.disable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, buf.idx); gl.drawElements(gl.TRIANGLES, buf.idxCount, buf.idxType, 0);
+      gl.disable(gl.BLEND);
+    } else if (state.renderMode === 'wire') {
+      gl.uniform1i(glProg.uMode, 1); gl.enable(gl.DEPTH_TEST);
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, buf.wire); gl.drawElements(gl.LINES, buf.wireCount, buf.idxType, 0);
+    } else {
+      gl.uniform1i(glProg.uMode, 0); gl.enable(gl.DEPTH_TEST); gl.disable(gl.BLEND);
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, buf.idx); gl.drawElements(gl.TRIANGLES, buf.idxCount, buf.idxType, 0);
+    }
+  }
+
+  function renderGL() {
+    if (!gl) return;
+    const canvas = $('glCanvas'), dpr = window.devicePixelRatio || 1, rect = canvas.getBoundingClientRect();
+    const w = Math.max(1, Math.round(rect.width * dpr)), h = Math.max(1, Math.round(rect.height * dpr));
+    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+    gl.viewport(0, 0, w, h);
+
+    const isLight = document.documentElement.classList.contains('light');
+    gl.clearColor(isLight ? 0.94 : 0.06, isLight ? 0.95 : 0.08, isLight ? 0.97 : 0.11, 1.0);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    if (!glProg) return;
+
+    const { yaw, pitch, dist, panX, panY } = state.cam;
+    const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
+    const mv = mat4Mul(
+      new Float32Array([1,0,0,0, 0,1,0,0, 0,0,1,0, panX,panY,-dist,1]),
+      mat4Mul(new Float32Array([1,0,0,0, 0,cp,sp,0, 0,-sp,cp,0, 0,0,0,1]), new Float32Array([cy,0,-sy,0, 0,1,0,0, sy,0,cy,0, 0,0,0,1]))
+    );
+    const mvp = mat4Mul(mat4Perspective(0.75, w / h, 0.05, 30.0), mv);
+    state.lastMVP = mvp;
+    const nMat = new Float32Array([mv[0],mv[1],mv[2], mv[4],mv[5],mv[6], mv[8],mv[9],mv[10]]);
+
+    gl.useProgram(glProg.prog);
+    gl.uniformMatrix4fv(glProg.uMVP, false, mvp);
+    gl.uniformMatrix3fv(glProg.uNormalMat, false, nMat);
+
+    const ivory = isLight ? [0.80, 0.76, 0.69] : [0.91, 0.87, 0.80];
+    const tealImplant = isLight ? [0.06, 0.60, 0.72] : [0.15, 0.82, 0.92];
+
+    if (state.viewLayer === 'both') {
+      drawGLSlot(glMeshes.orig, ivory);
+      drawGLSlot(glMeshes.patch, tealImplant);
+    } else if (state.viewLayer === 'patch') {
+      drawGLSlot(glMeshes.patch, tealImplant);
+    } else if (state.viewLayer === 'full') {
+      drawGLSlot(glMeshes.full, ivory);
+    } else {
+      drawGLSlot(glMeshes.orig, ivory);
+    }
+  }
+
+  // =========================================================================
+  // 8B. INTERACTIVE 3D SCULPTING & TRIMMING ENGINE (Watertight Scalar Field Edits)
+  // =========================================================================
+  function getActiveField(target) {
+    if (!state.editFields) return null;
+    return target === 'patch' ? state.editFields.sPatch : state.editFields.sOrig;
+  }
+  function getActiveMesh(target) {
+    return target === 'patch' ? state.patchMesh : state.origMesh;
+  }
+
+  function updateUndoButtons() {
+    const noUndo = state.undoStack.length === 0;
+    $('btnUndo').disabled = noUndo;
+    $('btnUndo2D').disabled = noUndo;
+    $('btnRedo').disabled = state.redoStack.length === 0;
+    $('btnResetEdits').disabled = !state.editFields || (noUndo && state.redoStack.length === 0);
+  }
+
+  function pushUndoSnapshot(target) {
+    const f = getActiveField(target);
+    if (!f) return;
+    state.undoStack.push({ target, data: new Float32Array(f) });
+    if (state.undoStack.length > 15) state.undoStack.shift();
+    state.redoStack.length = 0;
+    updateUndoButtons();
+  }
+
+  function refreshMeshStatsUI(editLabel = '') {
+    $('btnExportOrig').disabled = !state.origMesh;
+    $('btnExportPatch').disabled = !state.patchMesh;
+    $('btnExportPatchedFull').disabled = !state.patchedFullMesh;
+
+    if (state.patchMesh) {
+      const pm = state.patchMesh, nf = pm.faces.length / 3, kb = (84 + nf * 50) / 1024;
+      const shiftTxt = state.sym.rimFitFlush ? ` · bù gờ ${state.sym.meanRimShiftMm >= 0 ? '+' : ''}${state.sym.meanRimShiftMm.toFixed(1)}mm` : '';
+      $('metaPatchStats').textContent = `${pm.bounds[0].toFixed(1)}×${pm.bounds[1].toFixed(1)}×${pm.bounds[2].toFixed(1)} mm (${pm.volumeCm3.toFixed(1)} cm³)${shiftTxt}`;
+      $('patchBoundsText').textContent = `${pm.bounds[0].toFixed(1)}×${pm.bounds[1].toFixed(1)}×${pm.bounds[2].toFixed(1)} mm`;
+      $('patchVolText').textContent = `${pm.volumeCm3.toFixed(2)} cm³`;
+      $('patchTriText').textContent = `${nf.toLocaleString()} · ${kb > 1024 ? (kb/1024).toFixed(2)+' MB' : kb.toFixed(0)+' KB'}`;
+    } else {
+      $('metaPatchStats').textContent = 'Không có miếng vá';
+      $('patchBoundsText').textContent = '—'; $('patchVolText').textContent = '—'; $('patchTriText').textContent = '—';
+    }
+    const totalTris = (state.origMesh ? state.origMesh.faces.length / 3 : 0) + (state.patchMesh ? state.patchMesh.faces.length / 3 : 0);
+    $('perfBadge').textContent = `${editLabel ? editLabel + ' · ' : ''}${totalTris.toLocaleString()} tam giác`;
+    $('perfBadge').classList.remove('hidden');
+  }
+
+  function commitFieldEdit(target, label = 'Đã sửa 3D') {
+    const ef = state.editFields;
+    if (!ef) return;
+    const { sOrig, sPatch, sx, sy, sz, spX, spY, spZ, step } = ef;
+    const px = sx + 2, py = sy + 2, pz = sz + 2, pyx = py * px, syx = sy * sx;
+
+    if (target === 'patch' && sPatch) {
+      state.patchMesh = meshFromPaddedScalar(sPatch, sx, sy, sz, spX, spY, spZ, Math.max(2, state.smoothIters - 2));
+      // Update 2D CT orange overlay mask to match the edited 3D patch!
+      const newMask = new Uint8Array(sz * syx);
+      for (let z = 0; z < sz; z++)
+        for (let y = 0; y < sy; y++) {
+          const pRow = (z + 1) * pyx + (y + 1) * px + 1, dRow = z * syx + y * sx;
+          for (let x = 0; x < sx; x++) if (sPatch[pRow + x] >= 0) newMask[dRow + x] = 1;
+        }
+      state.patchMaskInfo = { mask: newMask, sx, sy, sz, step };
+    } else if (target === 'orig' && sOrig) {
+      state.origMesh = meshFromPaddedScalar(sOrig, sx, sy, sz, spX, spY, spZ, state.smoothIters);
+    }
+
+    // Recompute seamless patched full skull union: max(sOrig, sPatch)
+    if (sOrig && sPatch) {
+      const sFull = new Float32Array(sOrig.length);
+      for (let i = 0; i < sOrig.length; i++) sFull[i] = sPatch[i] > sOrig[i] ? sPatch[i] : sOrig[i];
+      state.patchedFullMesh = meshFromPaddedScalar(sFull, sx, sy, sz, spX, spY, spZ, state.smoothIters);
+    } else if (sOrig) {
+      state.patchedFullMesh = state.origMesh;
+    }
+
+    // Keep locked glFrame so the 3D model NEVER jumps while sculpting!
+    uploadAllMeshesToGL(true);
+    refreshMeshStatsUI(label);
+    drawSlice();
+    renderGL();
+  }
+
+  function doUndo() {
+    if (!state.undoStack.length || !state.editFields) return;
+    const snap = state.undoStack.pop();
+    const cur = getActiveField(snap.target);
+    if (cur) {
+      state.redoStack.push({ target: snap.target, data: new Float32Array(cur) });
+      cur.set(snap.data);
+      commitFieldEdit(snap.target, 'Hoàn tác');
+    }
+    updateUndoButtons();
+  }
+
+  function doRedo() {
+    if (!state.redoStack.length || !state.editFields) return;
+    const snap = state.redoStack.pop();
+    const cur = getActiveField(snap.target);
+    if (cur) {
+      state.undoStack.push({ target: snap.target, data: new Float32Array(cur) });
+      cur.set(snap.data);
+      commitFieldEdit(snap.target, 'Làm lại');
+    }
+    updateUndoButtons();
+  }
+
+  function resetEdits() {
+    const ef = state.editFields;
+    if (!ef) return;
+    if (ef.origBackup && ef.sOrig) ef.sOrig.set(ef.origBackup);
+    if (ef.patchBackup && ef.sPatch) ef.sPatch.set(ef.patchBackup);
+    state.undoStack.length = 0; state.redoStack.length = 0;
+    commitFieldEdit('orig', 'Khôi phục gốc');
+    if (ef.sPatch) commitFieldEdit('patch', 'Khôi phục gốc');
+    updateUndoButtons();
+    showStatus('Đã khôi phục toàn bộ phần cắt sửa 3D về trạng thái ban đầu.', 'info');
+  }
+
+  // Exact 3D Möller-Trumbore ray-triangle hit test on active mesh -> returns [mmX, mmY, mmZ] or null
+  function raycastMeshMm(ndcX, ndcY, target) {
+    const mesh = getActiveMesh(target);
+    const frame = state.glFrame, mvp = state.lastMVP;
+    if (!mesh || !frame || !mvp) return null;
+    const inv = mat4Invert(mvp);
+    if (!inv) return null;
+
+    const unproj = (zNdc) => {
+      const x = inv[0]*ndcX + inv[4]*ndcY + inv[8]*zNdc + inv[12];
+      const y = inv[1]*ndcX + inv[5]*ndcY + inv[9]*zNdc + inv[13];
+      const z = inv[2]*ndcX + inv[6]*ndcY + inv[10]*zNdc + inv[14];
+      const w = inv[3]*ndcX + inv[7]*ndcY + inv[11]*zNdc + inv[15];
+      return [x/w, y/w, z/w];
+    };
+    const pNear = unproj(-1), pFar = unproj(1);
+    let rdx = pFar[0]-pNear[0], rdy = pFar[1]-pNear[1], rdz = pFar[2]-pNear[2];
+    const rLen = Math.hypot(rdx, rdy, rdz) || 1;
+    rdx/=rLen; rdy/=rLen; rdz/=rLen;
+
+    // Convert ray from GL normalized space directly into physical mm space (only 1 transform!)
+    const invSc = 1 / frame.scale;
+    const roX = pNear[0] * invSc + frame.cx, roY = -pNear[2] * invSc + frame.cy, roZ = pNear[1] * invSc + frame.cz;
+    const dX = rdx * invSc, dY = -rdz * invSc, dZ = rdy * invSc;
+    const dLen = Math.hypot(dX, dY, dZ) || 1;
+    const dirX = dX / dLen, dirY = dY / dLen, dirZ = dZ / dLen;
+
+    const verts = mesh.vertices, faces = mesh.faces, nFaces = faces.length / 3;
+    let bestT = Infinity;
+    for (let f = 0; f < nFaces; f++) {
+      const i0 = faces[f*3]*3, i1 = faces[f*3+1]*3, i2 = faces[f*3+2]*3;
+      const v0x = verts[i0], v0y = verts[i0+1], v0z = verts[i0+2];
+      const e1x = verts[i1]-v0x, e1y = verts[i1+1]-v0y, e1z = verts[i1+2]-v0z;
+      const e2x = verts[i2]-v0x, e2y = verts[i2+1]-v0y, e2z = verts[i2+2]-v0z;
+      const hx = dirY*e2z - dirZ*e2y, hy = dirZ*e2x - dirX*e2z, hz = dirX*e2y - dirY*e2x;
+      const a = e1x*hx + e1y*hy + e1z*hz;
+      if (a > -1e-7 && a < 1e-7) continue;
+      const invA = 1 / a;
+      const sx = roX - v0x, sy = roY - v0y, sz = roZ - v0z;
+      const u = invA * (sx*hx + sy*hy + sz*hz);
+      if (u < 0 || u > 1) continue;
+      const qx = sy*e1z - sz*e1y, qy = sz*e1x - sx*e1z, qz = sx*e1y - sy*e1x;
+      const v = invA * (dirX*qx + dirY*qy + dirZ*qz);
+      if (v < 0 || u + v > 1) continue;
+      const t = invA * (e2x*qx + e2y*qy + e2z*qz);
+      if (t > 1e-4 && t < bestT) bestT = t;
+    }
+    if (!isFinite(bestT)) return null;
+    return [roX + dirX * bestT, roY + dirY * bestT, roZ + dirZ * bestT];
+  }
+
+  function pointInPolygon2D(px, py, poly) {
+    let inside = false;
+    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+      const xi = poly[i][0], yi = poly[i][1], xj = poly[j][0], yj = poly[j][1];
+      if (((yi > py) !== (yj > py)) && (px < (xj - xi) * (py - yi) / ((yj - yi) || 1e-9) + xi)) inside = !inside;
+    }
+    return inside;
+  }
+
+  // Tool: Freehand Lasso Cut (cuts away voxels inside OR outside drawn screen polygon -> 100% watertight!)
+  function applyLassoCut(polyNdc, target, keepInside) {
+    const ef = state.editFields, field = getActiveField(target);
+    const frame = state.glFrame, mvp = state.lastMVP;
+    if (!ef || !field || !frame || !mvp || polyNdc.length < 3) return 0;
+
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    for (const [x, y] of polyNdc) { if (x<minX) minX=x; if (x>maxX) maxX=x; if (y<minY) minY=y; if (y>maxY) maxY=y; }
+
+    pushUndoSnapshot(target);
+    const { sx, sy, sz, spX, spY, spZ } = ef;
+    const px = sx + 2, py = sy + 2, pyx = py * px;
+    const { cx, cy, cz, scale } = frame;
+    let carved = 0;
+
+    for (let z = 0; z < sz; z++) {
+      const glY = (z * spZ - cz) * scale;
+      for (let y = 0; y < sy; y++) {
+        const glZ = -(y * spY - cy) * scale;
+        const pRow = (z + 1) * pyx + (y + 1) * px + 1;
+        for (let x = 0; x < sx; x++) {
+          const pi = pRow + x;
+          if (field[pi] < -80) continue; // skip far-outside air for 20x speed!
+          const glX = (x * spX - cx) * scale;
+          const cw = mvp[3]*glX + mvp[7]*glY + mvp[11]*glZ + mvp[15];
+          if (cw <= 1e-4) continue;
+          const ndcX = (mvp[0]*glX + mvp[4]*glY + mvp[8]*glZ + mvp[12]) / cw;
+          const ndcY = (mvp[1]*glX + mvp[5]*glY + mvp[9]*glZ + mvp[13]) / cw;
+          const inBox = ndcX >= minX && ndcX <= maxX && ndcY >= minY && ndcY <= maxY;
+          const inPoly = inBox && pointInPolygon2D(ndcX, ndcY, polyNdc);
+          const shouldErase = keepInside ? !inPoly : inPoly;
+          if (shouldErase) {
+            if (field[pi] >= 0) carved++;
+            field[pi] = -400.0;
+          }
+        }
+      }
+    }
+    commitFieldEdit(target, keepInside ? 'Giữ vùng khoanh' : 'Khoanh cắt 3D');
+    return carved;
+  }
+
+  // Tool: 3D Surface Sphere Eraser, Flatten/Depress (Ép phẳng / Hạ lồi), OR Local Smooth Brush
+  function applySphereBrushStroke(hitPtsMm, radiusMm, target, mode, strength = 5) {
+    const ef = state.editFields, field = getActiveField(target);
+    if (!ef || !field || !hitPtsMm.length) return 0;
+
+    pushUndoSnapshot(target);
+    const { sx, sy, sz, spX, spY, spZ } = ef;
+    const px = sx + 2, py = sy + 2, pyx = py * px;
+    const r2 = radiusMm * radiusMm;
+    let touched = 0;
+
+    if (mode === 'erase') {
+      for (const [hx, hy, hz] of hitPtsMm) {
+        const x0 = Math.max(0, Math.floor((hx - radiusMm) / spX)), x1 = Math.min(sx - 1, Math.ceil((hx + radiusMm) / spX));
+        const y0 = Math.max(0, Math.floor((hy - radiusMm) / spY)), y1 = Math.min(sy - 1, Math.ceil((hy + radiusMm) / spY));
+        const z0 = Math.max(0, Math.floor((hz - radiusMm) / spZ)), z1 = Math.min(sz - 1, Math.ceil((hz + radiusMm) / spZ));
+        for (let z = z0; z <= z1; z++) {
+          const dz = z * spZ - hz;
+          for (let y = y0; y <= y1; y++) {
+            const dy = y * spY - hy, pRow = (z + 1) * pyx + (y + 1) * px + 1;
+            for (let x = x0; x <= x1; x++) {
+              const dx = x * spX - hx;
+              const d2 = dx*dx + dy*dy + dz*dz;
+              if (d2 <= r2) {
+                const pi = pRow + x;
+                if (field[pi] >= 0) touched++;
+                const distInside = radiusMm - Math.sqrt(d2);
+                field[pi] = Math.min(field[pi], -distInside * 220.0 - 15.0);
+              }
+            }
+          }
+        }
+      }
+      commitFieldEdit(target, 'Cọ xóa 3D');
+    } else if (mode === 'flatten') {
+      // Gently depress protruding bumps along inward surface normal WITHOUT punching through thin skull wall!
+      const shaveMm = 0.35 + strength * 0.22; // ~0.57 mm (strength 1) to ~2.55 mm (strength 10)
+      const depthGuard = Math.max(2.6, shaveMm + 1.4);
+      const maskTouched = new Uint8Array(field.length);
+      const maxDelta = new Float32Array(field.length);
+
+      for (const [hx, hy, hz] of hitPtsMm) {
+        // Compute local outward unit normal from scalar field gradient (-grad field)
+        const gx0 = Math.max(1, Math.min(sx, Math.round(hx / spX) + 1));
+        const gy0 = Math.max(1, Math.min(sy, Math.round(hy / spY) + 1));
+        const gz0 = Math.max(1, Math.min(sz, Math.round(hz / spZ) + 1));
+        const ci = gz0 * pyx + gy0 * px + gx0;
+        let nx = -(field[ci + 1] - field[ci - 1]) / (2 * spX);
+        let ny = -(field[ci + px] - field[ci - px]) / (2 * spY);
+        let nz = -(field[ci + pyx] - field[ci - pyx]) / (2 * spZ);
+        const nLen = Math.hypot(nx, ny, nz);
+        if (nLen > 1e-4) { nx /= nLen; ny /= nLen; nz /= nLen; }
+        else { nx = 0; ny = 0; nz = 0; }
+
+        const x0 = Math.max(0, Math.floor((hx - radiusMm) / spX)), x1 = Math.min(sx - 1, Math.ceil((hx + radiusMm) / spX));
+        const y0 = Math.max(0, Math.floor((hy - radiusMm) / spY)), y1 = Math.min(sy - 1, Math.ceil((hy + radiusMm) / spY));
+        const z0 = Math.max(0, Math.floor((hz - radiusMm) / spZ)), z1 = Math.min(sz - 1, Math.ceil((hz + radiusMm) / spZ));
+
+        for (let z = z0; z <= z1; z++) {
+          const dz = z * spZ - hz;
+          for (let y = y0; y <= y1; y++) {
+            const dy = y * spY - hy, pRow = (z + 1) * pyx + (y + 1) * px + 1;
+            for (let x = x0; x <= x1; x++) {
+              const dx = x * spX - hx;
+              const d2 = dx*dx + dy*dy + dz*dz;
+              if (d2 > r2) continue;
+              const pi = pRow + x;
+              maskTouched[pi] = 1;
+              // Signed depth inward from hit point along -normal
+              const depthIn = nLen > 1e-4 ? -(dx * nx + dy * ny + dz * nz) : 0;
+              if (depthIn > depthGuard) continue; // protect inner wall from punching through!
+              const t2 = Math.max(0, d2 - depthIn * depthIn);
+              const u = Math.max(0, 1 - t2 / r2);
+              const bell = u * u; // smooth quartic bell curve -> zero crease at brush rim!
+              // Extra smooth attenuation near inner depthGuard
+              const depthFade = depthIn > 0 ? Math.max(0, 1 - Math.max(0, depthIn - shaveMm) / Math.max(0.8, depthGuard - shaveMm)) : 1;
+              const dVal = shaveMm * 210.0 * bell * depthFade;
+              if (dVal > maxDelta[pi]) maxDelta[pi] = dVal;
+            }
+          }
+        }
+      }
+
+      for (let i = 0; i < field.length; i++) {
+        if (maxDelta[i] > 0) {
+          if (field[i] >= 0) touched++;
+          field[i] = Math.max(-400.0, field[i] - maxDelta[i]);
+        }
+      }
+
+      // Automatic seamless smooth blend around the flattened area
+      const srcCopy = new Float32Array(field);
+      const blendPasses = Math.max(4, Math.round(3 + strength * 0.7));
+      for (let pass = 0; pass < blendPasses; pass++) {
+        srcCopy.set(field);
+        for (let z = 1; z < sz + 1; z++)
+          for (let y = 1; y < sy + 1; y++) {
+            const row = z * pyx + y * px;
+            for (let x = 1; x < sx + 1; x++) {
+              const pi = row + x;
+              if (!maskTouched[pi]) continue;
+              field[pi] = 0.4 * srcCopy[pi] + 0.1 * (srcCopy[pi-1] + srcCopy[pi+1] + srcCopy[pi-px] + srcCopy[pi+px] + srcCopy[pi-pyx] + srcCopy[pi+pyx]);
+            }
+          }
+      }
+      commitFieldEdit(target, 'Ép phẳng / Hạ lồi');
+    } else if (mode === 'smooth') {
+      // Strength-scaled local 3D Laplacian smoothing strictly inside the touched spheres
+      const srcCopy = new Float32Array(field);
+      const maskTouched = new Uint8Array(field.length);
+      for (const [hx, hy, hz] of hitPtsMm) {
+        const x0 = Math.max(0, Math.floor((hx - radiusMm) / spX)), x1 = Math.min(sx - 1, Math.ceil((hx + radiusMm) / spX));
+        const y0 = Math.max(0, Math.floor((hy - radiusMm) / spY)), y1 = Math.min(sy - 1, Math.ceil((hy + radiusMm) / spY));
+        const z0 = Math.max(0, Math.floor((hz - radiusMm) / spZ)), z1 = Math.min(sz - 1, Math.ceil((hz + radiusMm) / spZ));
+        for (let z = z0; z <= z1; z++) {
+          const dz = z * spZ - hz;
+          for (let y = y0; y <= y1; y++) {
+            const dy = y * spY - hy, pRow = (z + 1) * pyx + (y + 1) * px + 1;
+            for (let x = x0; x <= x1; x++) {
+              const dx = x * spX - hx;
+              if (dx*dx + dy*dy + dz*dz <= r2) { maskTouched[pRow + x] = 1; touched++; }
+            }
+          }
+        }
+      }
+      const smoothPasses = Math.max(4, Math.round(3 + strength * 1.4));
+      for (let pass = 0; pass < smoothPasses; pass++) {
+        srcCopy.set(field);
+        for (let z = 1; z < sz + 1; z++)
+          for (let y = 1; y < sy + 1; y++) {
+            const row = z * pyx + y * px;
+            for (let x = 1; x < sx + 1; x++) {
+              const pi = row + x;
+              if (!maskTouched[pi]) continue;
+              field[pi] = 0.4 * srcCopy[pi] + 0.1 * (srcCopy[pi-1] + srcCopy[pi+1] + srcCopy[pi-px] + srcCopy[pi+px] + srcCopy[pi-pyx] + srcCopy[pi+pyx]);
+            }
+          }
+      }
+      commitFieldEdit(target, 'Làm mượt cục bộ');
+    }
+    return touched;
+  }
+
+  // Tool: Through-Cut Brush (laser erases everything along screen brush stroke, front & back)
+  function applyThroughBrushStroke(ptsNdc, brushRadiusNdc, target) {
+    const ef = state.editFields, field = getActiveField(target);
+    const frame = state.glFrame, mvp = state.lastMVP;
+    if (!ef || !field || !frame || !mvp || !ptsNdc.length) return 0;
+
+    pushUndoSnapshot(target);
+    const { sx, sy, sz, spX, spY, spZ } = ef;
+    const px = sx + 2, py = sy + 2, pyx = py * px;
+    const { cx, cy, cz, scale } = frame;
+    const r2 = brushRadiusNdc * brushRadiusNdc;
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    for (const [x, y] of ptsNdc) {
+      if (x - brushRadiusNdc < minX) minX = x - brushRadiusNdc;
+      if (x + brushRadiusNdc > maxX) maxX = x + brushRadiusNdc;
+      if (y - brushRadiusNdc < minY) minY = y - brushRadiusNdc;
+      if (y + brushRadiusNdc > maxY) maxY = y + brushRadiusNdc;
+    }
+    let carved = 0;
+    for (let z = 0; z < sz; z++) {
+      const glY = (z * spZ - cz) * scale;
+      for (let y = 0; y < sy; y++) {
+        const glZ = -(y * spY - cy) * scale, pRow = (z + 1) * pyx + (y + 1) * px + 1;
+        for (let x = 0; x < sx; x++) {
+          const pi = pRow + x;
+          if (field[pi] < -80) continue;
+          const glX = (x * spX - cx) * scale;
+          const cw = mvp[3]*glX + mvp[7]*glY + mvp[11]*glZ + mvp[15];
+          if (cw <= 1e-4) continue;
+          const nx = (mvp[0]*glX + mvp[4]*glY + mvp[8]*glZ + mvp[12]) / cw;
+          const ny = (mvp[1]*glX + mvp[5]*glY + mvp[9]*glZ + mvp[13]) / cw;
+          if (nx < minX || nx > maxX || ny < minY || ny > maxY) continue;
+          for (let k = 0; k < ptsNdc.length; k++) {
+            const dx = nx - ptsNdc[k][0], dy = ny - ptsNdc[k][1];
+            if (dx*dx + dy*dy <= r2) {
+              if (field[pi] >= 0) carved++;
+              field[pi] = -400.0;
+              break;
+            }
+          }
+        }
+      }
+    }
+    commitFieldEdit(target, 'Xóa xuyên thấu');
+    return carved;
+  }
+
+  // Tool: Click-to-Delete Single Connected 3D Island (removes stray/floating excess pieces in 1 click!)
+  function applyDeleteIslandAt(hitMm, target) {
+    const ef = state.editFields, field = getActiveField(target);
+    if (!ef || !field || !hitMm) return 0;
+    const { sx, sy, sz, spX, spY, spZ } = ef;
+    const px = sx + 2, py = sy + 2, pz = sz + 2, pyx = py * px;
+
+    // Locate nearest positive voxel to the 3D click hit point
+    const cx0 = Math.max(1, Math.min(sx, Math.round(hitMm[0] / spX) + 1));
+    const cy0 = Math.max(1, Math.min(sy, Math.round(hitMm[1] / spY) + 1));
+    const cz0 = Math.max(1, Math.min(sz, Math.round(hitMm[2] / spZ) + 1));
+    let seed = -1, bestD2 = Infinity;
+    for (let dz = -2; dz <= 2; dz++)
+      for (let dy = -2; dy <= 2; dy++)
+        for (let dx = -2; dx <= 2; dx++) {
+          const xx = cx0+dx, yy = cy0+dy, zz = cz0+dz;
+          if (xx < 1 || xx > sx || yy < 1 || yy > sy || zz < 1 || zz > sz) continue;
+          const pi = zz * pyx + yy * px + xx;
+          if (field[pi] >= 0) {
+            const d2 = dx*dx + dy*dy + dz*dz;
+            if (d2 < bestD2) { bestD2 = d2; seed = pi; }
+          }
+        }
+    if (seed < 0) return 0;
+
+    pushUndoSnapshot(target);
+    const total = pz * pyx;
+    const visited = new Uint8Array(total);
+    const queue = new Int32Array(total);
+    let head = 0, tail = 0;
+    queue[tail++] = seed; visited[seed] = 1;
+    while (head < tail) {
+      const cur = queue[head++];
+      field[cur] = -400.0;
+      const z = (cur / pyx) | 0, rem = cur - z * pyx, y = (rem / px) | 0, x = rem - y * px;
+      if (x > 1) { const nb = cur - 1; if (field[nb] >= 0 && !visited[nb]) { visited[nb] = 1; queue[tail++] = nb; } }
+      if (x < sx) { const nb = cur + 1; if (field[nb] >= 0 && !visited[nb]) { visited[nb] = 1; queue[tail++] = nb; } }
+      if (y > 1) { const nb = cur - px; if (field[nb] >= 0 && !visited[nb]) { visited[nb] = 1; queue[tail++] = nb; } }
+      if (y < sy) { const nb = cur + px; if (field[nb] >= 0 && !visited[nb]) { visited[nb] = 1; queue[tail++] = nb; } }
+      if (z > 1) { const nb = cur - pyx; if (field[nb] >= 0 && !visited[nb]) { visited[nb] = 1; queue[tail++] = nb; } }
+      if (z < sz) { const nb = cur + pyx; if (field[nb] >= 0 && !visited[nb]) { visited[nb] = 1; queue[tail++] = nb; } }
+    }
+    commitFieldEdit(target, `Xóa mảng (${tail.toLocaleString()} vox)`);
+    return tail;
+  }
+
+  // =========================================================================
+  // 8C. 2D HUD OVERLAY & POINTER INTERACTION (Orbit + Lasso + Brush + Island)
+  // =========================================================================
+  let dragging = false, dragMode = 'orbit', lastX = 0, lastY = 0;
+  let strokeScreenPts = [], strokeNdcPts = [], strokeHitPtsMm = [];
+  let hoverPx = null;
+
+  function drawEditHud() {
+    const hud = $('editHud');
+    const rect = hud.getBoundingClientRect();
+    const dpr = window.devicePixelRatio || 1;
+    const w = Math.max(1, Math.round(rect.width * dpr)), h = Math.max(1, Math.round(rect.height * dpr));
+    if (hud.width !== w || hud.height !== h) { hud.width = w; hud.height = h; }
+    const ctx = hud.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, rect.width, rect.height);
+
+    // Draw brush preview circle on hover (for Erase / Flatten / Smooth tools)
+    const brushPx = getBrushScreenRadiusPx(rect.height);
+    if (hoverPx && (state.editTool === 'erase' || state.editTool === 'flatten' || state.editTool === 'smooth')) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(hoverPx[0], hoverPx[1], brushPx, 0, Math.PI * 2);
+      ctx.strokeStyle = state.editTool === 'erase' ? '#f43f5e' : state.editTool === 'flatten' ? '#f59e0b' : '#38bdf8';
+      ctx.lineWidth = 1.75;
+      ctx.setLineDash([4, 3]);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    if (!dragging || strokeScreenPts.length < 2) return;
+
+    ctx.save();
+    if (dragMode === 'lasso') {
+      ctx.beginPath();
+      ctx.moveTo(strokeScreenPts[0][0], strokeScreenPts[0][1]);
+      for (let i = 1; i < strokeScreenPts.length; i++) ctx.lineTo(strokeScreenPts[i][0], strokeScreenPts[i][1]);
+      ctx.closePath();
+      ctx.fillStyle = state.lassoKeepInside ? 'rgba(34, 197, 94, 0.16)' : 'rgba(244, 63, 94, 0.22)';
+      ctx.fill();
+      ctx.strokeStyle = state.lassoKeepInside ? '#22c55e' : '#f43f5e';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([5, 4]);
+      ctx.stroke();
+    } else if (dragMode === 'erase' || dragMode === 'flatten' || dragMode === 'smooth') {
+      ctx.beginPath();
+      ctx.moveTo(strokeScreenPts[0][0], strokeScreenPts[0][1]);
+      for (let i = 1; i < strokeScreenPts.length; i++) ctx.lineTo(strokeScreenPts[i][0], strokeScreenPts[i][1]);
+      ctx.strokeStyle = dragMode === 'erase' ? 'rgba(244, 63, 94, 0.45)' : dragMode === 'flatten' ? 'rgba(245, 158, 11, 0.45)' : 'rgba(56, 189, 248, 0.45)';
+      ctx.lineWidth = Math.max(6, brushPx * 2);
+      ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function getBrushScreenRadiusPx(viewHeightPx) {
+    if (!state.glFrame) return 18;
+    const rGl = state.brushMm * state.glFrame.scale;
+    const f = 1 / Math.tan(0.75 / 2);
+    const ndcR = (rGl * f) / Math.max(0.5, state.cam.dist);
+    return Math.max(6, Math.min(viewHeightPx * 0.3, ndcR * viewHeightPx * 0.5));
+  }
+
+  const glCanvas = $('glCanvas');
+  glCanvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
+  glCanvas.addEventListener('pointerdown', (e) => {
+    const rect = glCanvas.getBoundingClientRect();
+    const sx = e.clientX - rect.left, sy = e.clientY - rect.top;
+    const ndcX = (sx / rect.width) * 2 - 1, ndcY = 1 - (sy / rect.height) * 2;
+    lastX = e.clientX; lastY = e.clientY;
+    state.autoRotate = false; updateAutoRotateBtn();
+    glCanvas.setPointerCapture(e.pointerId);
+
+    // Right-click or Alt-click ALWAYS orbits/pans even while holding an editing tool!
+    if (e.button === 2 || e.altKey || state.editTool === 'orbit') {
+      dragging = true; dragMode = 'orbit';
+      return;
+    }
+
+    if (state.editTool === 'island') {
+      const hit = raycastMeshMm(ndcX, ndcY, state.editTarget);
+      if (hit) {
+        const removed = applyDeleteIslandAt(hit, state.editTarget);
+        if (removed > 0) showStatus(`Đã xóa sạch mảng 3D vừa chọn (${removed.toLocaleString()} voxel). Nhấn <strong>↶ Hoàn tác</strong> nếu muốn khôi phục.`, 'success');
+      } else {
+        showStatus('Hãy bấm trực tiếp lên bề mặt phần dư thừa bạn muốn xóa.', 'warning');
+      }
+      return;
+    }
+
+    dragging = true;
+    dragMode = state.editTool;
+    strokeScreenPts = [[sx, sy]];
+    strokeNdcPts = [[ndcX, ndcY]];
+    strokeHitPtsMm = [];
+    if ((dragMode === 'erase' && !state.throughCut) || dragMode === 'flatten' || dragMode === 'smooth') {
+      const hit = raycastMeshMm(ndcX, ndcY, state.editTarget);
+      if (hit) strokeHitPtsMm.push(hit);
+    }
+    drawEditHud();
+  });
+
+  glCanvas.addEventListener('pointermove', (e) => {
+    const rect = glCanvas.getBoundingClientRect();
+    const sx = e.clientX - rect.left, sy = e.clientY - rect.top;
+    hoverPx = [sx, sy];
+
+    if (!dragging) {
+      if (state.editTool === 'erase' || state.editTool === 'flatten' || state.editTool === 'smooth') drawEditHud();
+      return;
+    }
+
+    if (dragMode === 'orbit') {
+      const dx = e.clientX - lastX, dy = e.clientY - lastY; lastX = e.clientX; lastY = e.clientY;
+      if (e.shiftKey) { state.cam.panX += dx * 0.004; state.cam.panY -= dy * 0.004; }
+      else { state.cam.yaw += dx * 0.008; state.cam.pitch = Math.max(-1.45, Math.min(1.45, state.cam.pitch + dy * 0.008)); }
+      renderGL();
+      return;
+    }
+
+    const prev = strokeScreenPts[strokeScreenPts.length - 1];
+    if (Math.hypot(sx - prev[0], sy - prev[1]) >= 4) {
+      const ndcX = (sx / rect.width) * 2 - 1, ndcY = 1 - (sy / rect.height) * 2;
+      strokeScreenPts.push([sx, sy]);
+      strokeNdcPts.push([ndcX, ndcY]);
+      if ((dragMode === 'erase' && !state.throughCut) || dragMode === 'flatten' || dragMode === 'smooth') {
+        const hit = raycastMeshMm(ndcX, ndcY, state.editTarget);
+        if (hit) strokeHitPtsMm.push(hit);
+      }
+      drawEditHud();
+    }
+  });
+
+  glCanvas.addEventListener('pointerleave', () => { hoverPx = null; if (!dragging) drawEditHud(); });
+
+  glCanvas.addEventListener('pointerup', () => {
+    if (!dragging) return;
+    dragging = false;
+    const rect = glCanvas.getBoundingClientRect();
+
+    if (dragMode === 'lasso' && strokeNdcPts.length >= 3) {
+      const n = applyLassoCut(strokeNdcPts, state.editTarget, state.lassoKeepInside);
+      if (n > 0) showStatus(`Đã cắt gọn <strong>${n.toLocaleString()} voxel</strong> và đóng kín bề mặt 3D (kín nước 100%).`, 'success');
+    } else if (dragMode === 'erase') {
+      if (state.throughCut) {
+        const ndcR = (getBrushScreenRadiusPx(rect.height) / rect.height) * 2;
+        const n = applyThroughBrushStroke(strokeNdcPts, ndcR, state.editTarget);
+        if (n > 0) showStatus(`Đã xóa xuyên thấu <strong>${n.toLocaleString()} voxel</strong>.`, 'success');
+      } else if (strokeHitPtsMm.length > 0) {
+        const n = applySphereBrushStroke(strokeHitPtsMm, state.brushMm, state.editTarget, 'erase', state.brushStrength);
+        if (n > 0) showStatus(`Đã gọt sạch <strong>${n.toLocaleString()} voxel</strong> trên bề mặt 3D.`, 'success');
+      }
+    } else if (dragMode === 'flatten' && strokeHitPtsMm.length > 0) {
+      const n = applySphereBrushStroke(strokeHitPtsMm, state.brushMm, state.editTarget, 'flatten', state.brushStrength);
+      if (n > 0) showStatus(`Đã <strong>ép phẳng / hạ lồi</strong> vùng vừa quét và làm mượt chuyển tiếp (không thủng bề mặt). Quét thêm nếu muốn xẹp nữa.`, 'success');
+    } else if (dragMode === 'smooth' && strokeHitPtsMm.length > 0) {
+      applySphereBrushStroke(strokeHitPtsMm, state.brushMm, state.editTarget, 'smooth', state.brushStrength);
+      showStatus('Đã làm mượt cục bộ vùng vừa quét cọ.', 'success');
+    }
+
+    strokeScreenPts = []; strokeNdcPts = []; strokeHitPtsMm = [];
+    drawEditHud();
+  });
+
+  glCanvas.addEventListener('wheel', (e) => { e.preventDefault(); state.cam.dist = Math.max(0.85, Math.min(6.0, state.cam.dist * (1 + e.deltaY * 0.001))); renderGL(); drawEditHud(); }, { passive: false });
+  function animate() { if (state.origMesh && state.autoRotate && !dragging) { state.cam.yaw += 0.005; renderGL(); } requestAnimationFrame(animate); }
+  requestAnimationFrame(animate);
+
+  // =========================================================================
+  // 9. ORCHESTRATION & UI BINDINGS
+  // =========================================================================
+  function setEditTool(tool) {
+    state.editTool = tool;
+    if (tool !== 'orbit') { state.autoRotate = false; updateAutoRotateBtn(); }
+    document.querySelectorAll('.tool-btn').forEach((b) => {
+      b.className = (b.dataset.tool === tool)
+        ? 'tool-btn px-2 py-1 rounded text-xs font-medium bg-[var(--primary)] text-[var(--primary-foreground)]'
+        : 'tool-btn px-2 py-1 rounded text-xs font-medium bg-[var(--card)] text-[var(--foreground)] border border-[var(--border)]';
+    });
+    const optsBar = $('toolOptionsBar');
+    optsBar.classList.toggle('hidden', tool === 'orbit');
+    const needsBrush = tool === 'erase' || tool === 'flatten' || tool === 'smooth';
+    $('brushSizeWrap').classList.toggle('hidden', !needsBrush);
+    const needsStrength = tool === 'flatten' || tool === 'smooth';
+    $('brushStrengthWrap').classList.toggle('hidden', !needsStrength);
+    $('brushStrengthWrap').classList.toggle('flex', needsStrength);
+    $('throughCutWrap').classList.toggle('hidden', tool !== 'erase');
+    $('throughCutWrap').classList.toggle('flex', tool === 'erase');
+    $('lassoInvertWrap').classList.toggle('hidden', tool !== 'lasso');
+    $('lassoInvertWrap').classList.toggle('flex', tool === 'lasso');
+    $('toolHintText').textContent = tool === 'flatten' ? 'Quét chuột trái lên chỗ lồi để ép xẹp phẳng dần · Chuột phải để xoay'
+      : tool === 'smooth' ? 'Quét chuột trái lên chỗ gồ ghề để làm mượt'
+      : tool === 'lasso' ? 'Khoanh chuột trái quanh phần dư · Chuột phải để xoay'
+      : tool === 'erase' ? 'Quét chuột trái để gọt bỏ phần dư · Chuột phải để xoay'
+      : tool === 'island' ? 'Click trực tiếp lên mảnh rời thừa để xóa cả khối'
+      : '';
+    glCanvas.style.cursor = tool === 'orbit' ? 'grab' : 'crosshair';
+    drawEditHud();
+  }
+
+  function setEditTool2D(tool2d) {
+    state.editTool2D = tool2d;
+    document.querySelectorAll('.tool2d-btn').forEach((b) => {
+      b.className = (b.dataset.tool2d === tool2d)
+        ? 'tool2d-btn px-2 py-1 rounded text-xs font-medium bg-[var(--primary)] text-[var(--primary-foreground)]'
+        : 'tool2d-btn px-2 py-1 rounded text-xs font-medium bg-[var(--card)] text-[var(--foreground)] border border-[var(--border)]';
+    });
+    $('tool2dOptionsBar').classList.toggle('hidden', tool2d === 'view');
+    $('brush2dWrap').classList.toggle('hidden', tool2d === 'lasso2d');
+    sliceCanvasEl.style.cursor = tool2d === 'view' ? 'default' : 'crosshair';
+    drawSliceHud();
+  }
+
+  function setEditTargetBoth(val) {
+    state.editTarget = val;
+    $('selectEditTarget').value = val;
+    $('selectEditTarget2D').value = val;
+  }
+
+  document.querySelectorAll('.tool-btn').forEach((b) => b.addEventListener('click', () => setEditTool(b.dataset.tool)));
+  document.querySelectorAll('.tool2d-btn').forEach((b) => b.addEventListener('click', () => setEditTool2D(b.dataset.tool2d)));
+  $('selectEditTarget').addEventListener('change', (e) => setEditTargetBoth(e.target.value));
+  $('selectEditTarget2D').addEventListener('change', (e) => setEditTargetBoth(e.target.value));
+  $('sliderBrushMm').addEventListener('input', (e) => { state.brushMm = Number(e.target.value); $('valBrushMm').textContent = `${state.brushMm} mm`; drawEditHud(); });
+  $('sliderBrushStrength').addEventListener('input', (e) => { state.brushStrength = Number(e.target.value); $('valBrushStrength').textContent = String(state.brushStrength); });
+  $('sliderBrush2dMm').addEventListener('input', (e) => { state.brush2dMm = Number(e.target.value); $('valBrush2dMm').textContent = `${state.brush2dMm} mm`; drawSliceHud(); });
+  $('selectDepth2D').addEventListener('change', (e) => { state.depth2D = e.target.value; });
+  $('chkThroughCut').addEventListener('change', (e) => { state.throughCut = e.target.checked; });
+  $('chkLassoKeepInside').addEventListener('change', (e) => { state.lassoKeepInside = e.target.checked; });
+  $('btnUndo').addEventListener('click', doUndo);
+  $('btnUndo2D').addEventListener('click', doUndo);
+  $('btnRedo').addEventListener('click', doRedo);
+  $('btnResetEdits').addEventListener('click', resetEdits);
+
+  window.addEventListener('keydown', (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? doRedo() : doUndo(); }
+    else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') { e.preventDefault(); doRedo(); }
+  });
+
+  function syncSymControls() {
+    $('sliderSymX').value = String(state.sym.offsetX); $('valSymX').textContent = `${state.sym.offsetX.toFixed(1)} mm`;
+    $('sliderSymYaw').value = String(state.sym.yawDeg); $('valSymYaw').textContent = `${state.sym.yawDeg.toFixed(1)}°`;
+    $('sliderSymRoll').value = String(state.sym.rollDeg); $('valSymRoll').textContent = `${state.sym.rollDeg.toFixed(1)}°`;
+    $('sliderZMin').value = String(Math.round(state.sym.zMinFrac * 100)); $('valZMin').textContent = `${Math.round(state.sym.zMinFrac * 100)}%`;
+    $('symDiceBadge').textContent = state.sym.dice > 0 ? `Đối xứng: ${(state.sym.dice * 100).toFixed(1)}%` : 'Thủ công';
+    document.querySelectorAll('.side-btn').forEach((b) => {
+      b.className = (b.dataset.side === state.sym.defectSide)
+        ? 'side-btn px-2.5 py-1.5 rounded-lg text-xs font-medium bg-[var(--primary)] text-[var(--primary-foreground)]'
+        : 'side-btn px-2.5 py-1.5 rounded-lg text-xs font-medium bg-[var(--content)] text-[var(--foreground)] border border-[var(--border)]';
+    });
+  }
+
+  function setVolume(vol, runAutoSym = false) {
+    state.volume = vol;
+    state.sliceIndex = Math.floor(vol.nz * 0.65);
+    $('metaSource').textContent = vol.name;
+    $('metaShape').textContent = `${vol.nz}×${vol.ny}×${vol.nx}`;
+    $('metaSpacing').textContent = `${vol.dx.toFixed(2)}×${vol.dy.toFixed(2)}×${vol.dz.toFixed(2)} mm`;
+    $('huRangeLabel').textContent = `[${Math.round(vol.huMin)}, ${Math.round(vol.huMax)}] HU`;
+    $('btnAutoSym').disabled = false;
+    $('btnRebuildPatch').disabled = false;
+
+    if (runAutoSym) {
+      const detected = autoDetectSymmetryPlane(vol, state.huMin);
+      state.sym.offsetX = detected.offsetX;
+      state.sym.yawDeg = detected.yawDeg;
+      state.sym.rollDeg = detected.rollDeg;
+      state.sym.defectSide = detected.defectSide;
+      state.sym.dice = detected.dice;
+      syncSymControls();
+    }
+    rebuildAll();
+  }
+
+  function rebuildAll() {
+    if (!state.volume) return;
+    $('btnRebuildPatch').disabled = true;
+    $('btnRebuildPatch').textContent = 'Đang dựng...';
+    requestAnimationFrame(() => {
+      try {
+        const t0 = performance.now();
+        const res = runCranioplastyPipeline(state.volume, {
+          huMin: state.huMin,
+          downsample: state.downsample,
+          largestOnly: state.largestOnly,
+          smoothIters: state.smoothIters,
+          gaussianSigma: state.gaussianSigma,
+          zMedian: state.zMedian,
+          sym: state.sym,
+        });
+        const dt = Math.round(performance.now() - t0);
+        state.origMesh = res.origMesh;
+        state.patchMesh = res.patchMesh;
+        state.patchedFullMesh = res.patchedFullMesh;
+        state.patchMaskInfo = res.patchMaskInfo;
+        state.editFields = res.editFields;
+        state.undoStack.length = 0; state.redoStack.length = 0;
+        state.sym.meanRimShiftMm = res.meanRimShiftMm || 0;
+
+        updateUndoButtons();
+        uploadAllMeshesToGL(false);
+        refreshMeshStatsUI(`${dt} ms`);
+        drawSlice();
+        renderGL();
+      } catch (err) {
+        showStatus(err.message || 'Lỗi khi tái tạo miếng vá 3D.', 'error');
+      } finally {
+        $('btnRebuildPatch').disabled = false;
+        $('btnRebuildPatch').textContent = 'Cập nhật miếng vá';
+      }
+    });
+  }
+
+  // Wire buttons & sliders
+  $('btnLoadSample').addEventListener('click', generateDefectiveSampleCT);
+  $('btnRebuildPatch').addEventListener('click', rebuildAll);
+  $('btnAutoSym').addEventListener('click', () => {
+    if (!state.volume) return;
+    const d = autoDetectSymmetryPlane(state.volume, state.huMin);
+    state.sym.offsetX = d.offsetX; state.sym.yawDeg = d.yawDeg; state.sym.rollDeg = d.rollDeg;
+    state.sym.defectSide = d.defectSide; state.sym.dice = d.dice;
+    syncSymControls();
+    rebuildAll();
+    showStatus(`Đã tự động căn trục đối xứng &amp; khớp bằng gờ xương 360° (Offset ${d.offsetX.toFixed(1)} mm, Yaw ${d.yawDeg.toFixed(1)}°, Roll ${d.rollDeg.toFixed(1)}°, bên khuyết: <strong>${d.defectSide === 'right' ? 'Phải' : 'Trái'}</strong>).`, 'success');
+  });
+
+  $('btnExportPatch').addEventListener('click', () => { if (state.patchMesh) exportBinarySTL(state.patchMesh, `mieng_va_khuyet_so_${state.huMin}HU.stl`); });
+  $('btnExportPatchedFull').addEventListener('click', () => { if (state.patchedFullMesh) exportBinarySTL(state.patchedFullMesh, `hop_so_da_va_hoan_chinh_${state.huMin}HU.stl`); });
+  $('btnExportOrig').addEventListener('click', () => { if (state.origMesh) exportBinarySTL(state.origMesh, `hop_so_goc_${state.huMin}HU.stl`); });
+
+  $('dicomFilesInput').addEventListener('change', (e) => { if (e.target.files?.length) loadDicomFiles(e.target.files); e.target.value = ''; });
+  $('dicomFolderInput').addEventListener('change', (e) => { if (e.target.files?.length) loadDicomFiles(e.target.files); e.target.value = ''; });
+  const dz = $('dropZone');
+  dz.addEventListener('click', () => $('dicomFilesInput').click());
+  dz.addEventListener('dragover', (e) => { e.preventDefault(); dz.classList.add('drop-active'); });
+  dz.addEventListener('dragleave', () => dz.classList.remove('drop-active'));
+  dz.addEventListener('drop', (e) => { e.preventDefault(); dz.classList.remove('drop-active'); if (e.dataTransfer?.files?.length) loadDicomFiles(e.dataTransfer.files); });
+
+  document.querySelectorAll('.side-btn').forEach((btn) => {
+    btn.addEventListener('click', () => { state.sym.defectSide = btn.dataset.side; syncSymControls(); rebuildAll(); });
+  });
+
+  $('sliderSymX').addEventListener('input', (e) => { state.sym.offsetX = Number(e.target.value); $('valSymX').textContent = `${state.sym.offsetX.toFixed(1)} mm`; drawSlice(); });
+  $('sliderSymX').addEventListener('change', rebuildAll);
+  $('sliderSymYaw').addEventListener('input', (e) => { state.sym.yawDeg = Number(e.target.value); $('valSymYaw').textContent = `${state.sym.yawDeg.toFixed(1)}°`; drawSlice(); });
+  $('sliderSymYaw').addEventListener('change', rebuildAll);
+  $('sliderSymRoll').addEventListener('input', (e) => { state.sym.rollDeg = Number(e.target.value); $('valSymRoll').textContent = `${state.sym.rollDeg.toFixed(1)}°`; drawSlice(); });
+  $('sliderSymRoll').addEventListener('change', rebuildAll);
+  $('sliderZMin').addEventListener('input', (e) => { state.sym.zMinFrac = Number(e.target.value) / 100; $('valZMin').textContent = `${e.target.value}%`; drawSlice(); });
+  $('sliderZMin').addEventListener('change', rebuildAll);
+  $('chkRimFitFlush').addEventListener('change', (e) => { state.sym.rimFitFlush = e.target.checked; rebuildAll(); });
+  $('sliderRadialOffset').addEventListener('input', (e) => { state.sym.radialOffsetMm = Number(e.target.value); $('valRadialOffset').textContent = `${state.sym.radialOffsetMm >= 0 ? '+' : ''}${state.sym.radialOffsetMm.toFixed(2)} mm`; });
+  $('sliderRadialOffset').addEventListener('change', rebuildAll);
+  $('selectRimFit').addEventListener('change', (e) => { state.sym.rimOverlapMm = Number(e.target.value); rebuildAll(); });
+  $('chkShowSymLine').addEventListener('change', (e) => { state.sym.showLine = e.target.checked; drawSlice(); });
+
+  $('sliderHuMin').addEventListener('input', (e) => { state.huMin = Number(e.target.value); $('valHuMin').textContent = `${state.huMin} HU`; drawSlice(); });
+  $('sliderHuMin').addEventListener('change', rebuildAll);
+  $('sliderSigma').addEventListener('input', (e) => { state.gaussianSigma = Number(e.target.value); $('valSigma').textContent = state.gaussianSigma.toFixed(2); });
+  $('sliderSigma').addEventListener('change', rebuildAll);
+  $('sliderSmooth').addEventListener('input', (e) => { state.smoothIters = Number(e.target.value); $('valSmooth').textContent = `${state.smoothIters} bước`; });
+  $('sliderSmooth').addEventListener('change', rebuildAll);
+  $('selectDownsample').addEventListener('change', (e) => { state.downsample = Number(e.target.value); rebuildAll(); });
+  $('chkLargestOnly').addEventListener('change', (e) => { state.largestOnly = e.target.checked; rebuildAll(); });
+  $('chkZMedian').addEventListener('change', (e) => { state.zMedian = e.target.checked; rebuildAll(); });
+  $('chkOverlayMask').addEventListener('change', (e) => { state.overlayMask = e.target.checked; drawSlice(); });
+  $('sliderSlice').addEventListener('input', (e) => { state.sliceIndex = Number(e.target.value); drawSlice(); });
+
+  document.querySelectorAll('.axis-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.axis = btn.dataset.axis;
+      document.querySelectorAll('.axis-btn').forEach((b) => {
+        b.className = (b === btn)
+          ? 'axis-btn px-2 py-1 rounded-md text-xs font-medium bg-[var(--primary)] text-[var(--primary-foreground)]'
+          : 'axis-btn px-2 py-1 rounded-md text-xs font-medium bg-[var(--content)] text-[var(--foreground)] border border-[var(--border)]';
+      });
+      if (state.volume) {
+        state.sliceIndex = Math.floor((state.axis === 'axial' ? state.volume.nz * 0.65 : state.axis === 'coronal' ? state.volume.ny * 0.5 : state.volume.nx * 0.5));
+        drawSlice();
+      }
+    });
+  });
+
+  document.querySelectorAll('.wl-btn').forEach((btn) => {
+    btn.addEventListener('click', () => { const [wl, ww] = btn.dataset.wl.split(',').map(Number); state.wl = wl; state.ww = ww; drawSlice(); });
+  });
+
+  document.querySelectorAll('.layer-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.viewLayer = btn.dataset.layer;
+      if (state.viewLayer === 'patch') setEditTargetBoth('patch');
+      else if (state.viewLayer === 'orig') setEditTargetBoth('orig');
+      document.querySelectorAll('.layer-btn').forEach((b) => {
+        b.className = (b === btn)
+          ? 'layer-btn px-2 py-1 rounded-md text-xs font-medium bg-[var(--primary)] text-[var(--primary-foreground)]'
+          : 'layer-btn px-2 py-1 rounded-md text-xs font-medium bg-[var(--content)] text-[var(--foreground)] border border-[var(--border)]';
+      });
+      renderGL();
+    });
+  });
+
+  document.querySelectorAll('.mode-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.renderMode = btn.dataset.mode;
+      document.querySelectorAll('.mode-btn').forEach((b) => {
+        b.style.borderColor = (b === btn) ? 'var(--primary)' : 'var(--border)';
+      });
+      renderGL();
+    });
+  });
+
+  function updateAutoRotateBtn() { $('btnAutoRotate').style.borderColor = state.autoRotate ? 'var(--primary)' : 'var(--border)'; }
+  $('btnAutoRotate').addEventListener('click', () => { state.autoRotate = !state.autoRotate; updateAutoRotateBtn(); });
+  $('btnResetCam').addEventListener('click', () => { state.cam = { yaw: -0.75, pitch: 0.22, dist: 2.35, panX: 0, panY: 0 }; renderGL(); drawEditHud(); });
+
+  window.addEventListener('themechange', () => renderGL());
+  window.addEventListener('resize', () => { renderGL(); drawEditHud(); drawSliceHud(); });
+
+  initWebGL();
+  updateAutoRotateBtn();
+  generateDefectiveSampleCT();
+})();
+</script>
+</body>
+</html>

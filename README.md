@@ -1,0 +1,43 @@
+# DICOM → STL Studio (CT to 3D Mesh, Cranioplasty & Spine 3D Editor)
+
+Ứng dụng mini đọc chuỗi lát cắt ảnh **CT DICOM (`.dcm`, thư mục DICOM, hoặc file nén `.zip`)**, tự động tách từng `SeriesInstanceUID`, quy đổi **Hounsfield Unit (HU)**, dựng lưới 3D mượt bằng nội suy HU liên tục + Gaussian 3D + Taubin, hỗ trợ **tự động tìm trục đối xứng & khớp bằng gờ xương 360° (Rim-Lock)** để vá phần khuyết sọ, điêu khắc & cắt gọt trực tiếp cả trên **ảnh CT 2D lẫn mô hình 3D**, và xuất file **Binary `.STL`** tỷ lệ thực `1:1 mm` kín nước (watertight).
+
+## Tính năng nổi bật (v7)
+
+- **Đọc CT DICOM chuẩn y khoa**: Tự động tách nhiều `SeriesInstanceUID`, hướng lát cắt (`Axial/Coronal/Sagittal`), `PixelSpacing`, loại bỏ lát trùng tọa độ Z, căn chỉnh lệch XY (gantry tilt), và hỗ trợ khử sọc ngang chuyển động (`Median Z`).
+- **Tái tạo 3D mượt từ HU liên tục**: Nội suy sub-voxel Continuous HU + lọc Gaussian 3D + làm mượt Taubin không co rút kích thước + tự động lọc bỏ bàn chụp CT.
+- **Vá khuyết sọ đối xứng khớp bằng gờ xương 360° (Cranioplasty)**:
+  - Tự động tìm mặt phẳng đối xứng giữa sọ (Mid-sagittal Plane) bằng tối ưu Dice 3D.
+  - **Rim-Lock 360° Harmonic Fitting**: Tự động bù độ lệch giải phẫu 2 bên để miếng vá bằng phẳng khít gờ xương, không bị hụt vào trong.
+  - Xuất cùng lúc 3 file Binary STL riêng biệt: **Miếng vá riêng**, **Hộp sọ đã vá liền**, và **Hộp sọ gốc**.
+- **Chỉnh sửa & điêu khắc trực tiếp cả 2D CT lẫn 3D (kín nước 100%)**:
+  - **Trên mô hình 3D**: `Ép phẳng / Hạ lồi` (có lớp bảo vệ chống thủng), `Làm mượt cọ`, `Khoanh cắt (Lasso)`, `Cọ xóa 3D`, `Xóa mảng rời` (click 1 phát xóa mảnh rác), `Undo/Redo (Ctrl+Z / Ctrl+Y)`.
+  - **Trên lát cắt CT 2D (Axial/Coronal/Sagittal)**: `Cọ xóa 2D`, `Khoanh xóa 2D`, `Tô thêm 2D` với 3 chế độ độ sâu (`Cầu 3D mượt`, `Chỉ lát hiện tại`, `Xuyên toàn bộ lát`), cập nhật trực tiếp lên 3D.
+- **Dùng được cho cả CT Sọ não lẫn CT Cột sống / Xương hàm / Khớp**.
+
+## Cấu trúc mã nguồn
+
+- `static/index.html`: Giao diện web Studio hoàn chỉnh (chạy độc lập ngay trên trình duyệt, không cần cài đặt).
+- `dicom_processor.py`: Lõi đọc DICOM Python + CLI (hỗ trợ cả DICOM nén bệnh viện JPEG Lossless / JPEG2000 / RLE qua `pydicom` + `pylibjpeg`).
+- `cranioplasty.py`: Công cụ CLI tự động tìm trục đối xứng, khớp gờ xương 360° và xuất 3 file STL.
+- `app.py`: Máy chủ web FastAPI cục bộ.
+- `sample_generator.py`: Tạo bộ dữ liệu CT DICOM mẫu để kiểm thử.
+
+## Cách chạy trên máy cá nhân
+
+### Cách 1: Mở trực tiếp giao diện web (không cần cài Python)
+Mở file `static/index.html` bằng Chrome / Edge / Safari và kéo thả thư mục file `.dcm` vào.
+
+### Cách 2: Chạy bản Python đầy đủ (hỗ trợ cả DICOM nén JPEG / JPEG2000)
+```bash
+pip install -r requirements.txt
+
+# Chạy giao diện web cục bộ tại http://localhost:8000
+python3 app.py
+
+# Hoặc chạy dòng lệnh (CLI) chuyển đổi DICOM -> STL
+python3 dicom_processor.py /duong/dan/thu_muc_ct -o output_bone.stl --preset bone
+
+# Hoặc chạy dòng lệnh tự động vá khuyết sọ & xuất riêng STL miếng vá
+python3 cranioplasty.py /duong/dan/thu_muc_ct -o ket_qua_va_so --hu 300 --z-min 0.30
+```
