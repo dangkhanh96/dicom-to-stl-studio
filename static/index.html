@@ -2436,7 +2436,8 @@
 
   // Anisotropic Physical-Spacing Volume-Preserving Taubin 3D Scalar Fairing
   // Smooths 3D scalar fields ALONG curved contours (zero inward shrinkage, handles anisotropic CT dz cleanly)
-  function applyAnisotropicTaubinScalarFairing(field, weightMask, sx, sy, sz, spX, spY, spZ, passes) {
+  // When bbox is provided, operates strictly inside the local stroke box (~1500x faster than scanning full volume!)
+  function applyAnisotropicTaubinScalarFairing(field, weightMask, sx, sy, sz, spX, spY, spZ, passes, bbox = null) {
     if (passes <= 0) return;
     const px = sx + 2, py = sy + 2, pyx = py * px;
     const wx = 1.0 / Math.max(0.04, spX * spX);
@@ -2444,8 +2445,45 @@
     const wz = 1.0 / Math.max(0.04, spZ * spZ);
     const invW = 1.0 / (2.0 * (wx + wy + wz));
     const nwx = wx * invW, nwy = wy * invW, nwz = wz * invW;
-    const srcCopy = new Float32Array(field.length);
 
+    if (bbox) {
+      const { x0, x1, y0, y1, z0, z1 } = bbox;
+      const bw = x1 - x0 + 1, bh = y1 - y0 + 1, bd = z1 - z0 + 1, bwh = bw * bh;
+      const cw = bw + 2, ch = bh + 2, cd = bd + 2, cwh = cw * ch;
+      const localCopy = new Float32Array(cw * ch * cd);
+
+      for (let pass = 0; pass < passes; pass++) {
+        for (const lam of [0.54, -0.55]) {
+          // Copy (bw+2)x(bh+2)x(bd+2) padded local neighborhood from field
+          for (let dz = 0; dz < cd; dz++) {
+            const fzOff = (z0 + dz) * pyx, czOff = dz * cwh;
+            for (let dy = 0; dy < ch; dy++) {
+              const fyOff = fzOff + (y0 + dy) * px + x0, cyOff = czOff + dy * cw;
+              for (let dx = 0; dx < cw; dx++) localCopy[cyOff + dx] = field[fyOff + dx];
+            }
+          }
+          for (let z = z0; z <= z1; z++) {
+            const lz = (z - z0) * bwh, cz = (z - z0 + 1) * cwh, fz = (z + 1) * pyx;
+            for (let y = y0; y <= y1; y++) {
+              const ly = lz + (y - y0) * bw, cy = cz + (y - y0 + 1) * cw, fy = fz + (y + 1) * px + 1;
+              for (let x = x0; x <= x1; x++) {
+                const w = weightMask[ly + (x - x0)];
+                if (w <= 1e-4) continue;
+                const ci = cy + (x - x0 + 1);
+                const cur = localCopy[ci];
+                const avg = nwx * (localCopy[ci - 1] + localCopy[ci + 1])
+                          + nwy * (localCopy[ci - cw] + localCopy[ci + cw])
+                          + nwz * (localCopy[ci - cwh] + localCopy[ci + cwh]);
+                field[fy + x] = Math.max(-400.0, Math.min(400.0, cur + (lam * w) * (avg - cur)));
+              }
+            }
+          }
+        }
+      }
+      return;
+    }
+
+    const srcCopy = new Float32Array(field.length);
     for (let pass = 0; pass < passes; pass++) {
       for (const lam of [0.54, -0.55]) {
         srcCopy.set(field);
@@ -2906,22 +2944,62 @@
   }
 
   // Extract smooth Surface Nets mesh directly from a pre-padded (pz,py,px) continuous scalar field (iso = 0)
+  // Uses a tight positive-voxel bounding box so sculpting & patch meshing skip >95% of empty air!
   function meshFromPaddedScalar(field, sx, sy, sz, spX, spY, spZ, smoothIters) {
-    const px = sx + 2, py = sy + 2, pz = sz + 2, pyx = py * px, pTotal = pz * pyx;
-    const cellToVert = new Int32Array(pTotal); cellToVert.fill(-1);
+    const px = sx + 2, py = sy + 2, pz = sz + 2, pyx = py * px;
+
+    // 1. Fast tight bounding box of positive voxels (skips empty air slices!)
+    let xMin = px, xMax = -1, yMin = py, yMax = -1, zMin = pz, zMax = -1;
+    for (let z = 1; z < pz - 1; z++) {
+      const zOff = z * pyx;
+      let zHas = false;
+      for (let y = 1; y < py - 1; y++) {
+        const row = zOff + y * px;
+        let rMin = px, rMax = -1;
+        for (let x = 1; x < px - 1; x++) {
+          if (field[row + x] >= 0) {
+            if (x < rMin) rMin = x;
+            rMax = x;
+          }
+        }
+        if (rMax >= 0) {
+          zHas = true;
+          if (rMin < xMin) xMin = rMin;
+          if (rMax > xMax) xMax = rMax;
+          if (y < yMin) yMin = y;
+          if (y > yMax) yMax = y;
+        }
+      }
+      if (zHas) {
+        if (z < zMin) zMin = z;
+        if (z > zMax) zMax = z;
+      }
+    }
+    if (xMax < xMin) return null;
+
+    // Expand by 1 cell around positive voxels so all iso-surface boundary cells & quads are included
+    const bx0 = Math.max(0, xMin - 1), bx1 = Math.min(px - 2, xMax);
+    const by0 = Math.max(0, yMin - 1), by1 = Math.min(py - 2, yMax);
+    const bz0 = Math.max(0, zMin - 1), bz1 = Math.min(pz - 2, zMax);
+    const bw = bx1 - bx0 + 1, bh = by1 - by0 + 1, bd = bz1 - bz0 + 1, bwh = bw * bh;
+
+    const cellToVert = new Int32Array(bw * bh * bd);
+    cellToVert.fill(-1);
     const vertsList = [], cornerVals = new Float32Array(8);
 
-    for (let z = 0; z < pz - 1; z++)
-      for (let y = 0; y < py - 1; y++)
-        for (let x = 0; x < px - 1; x++) {
+    for (let z = bz0; z <= bz1; z++) {
+      const lz = (z - bz0) * bwh;
+      for (let y = by0; y <= by1; y++) {
+        const ly = lz + (y - by0) * bw;
+        for (let x = bx0; x <= bx1; x++) {
           const base = z * pyx + y * px + x;
-          cornerVals[0] = field[base]; cornerVals[1] = field[base+1];
-          cornerVals[2] = field[base+px]; cornerVals[3] = field[base+px+1];
-          cornerVals[4] = field[base+pyx]; cornerVals[5] = field[base+pyx+1];
-          cornerVals[6] = field[base+pyx+px]; cornerVals[7] = field[base+pyx+px+1];
-          let bits = 0;
-          for (let c = 0; c < 8; c++) if (cornerVals[c] >= 0) bits |= (1 << c);
+          const v0 = field[base], v1 = field[base + 1], v2 = field[base + px], v3 = field[base + px + 1];
+          const v4 = field[base + pyx], v5 = field[base + pyx + 1], v6 = field[base + pyx + px], v7 = field[base + pyx + px + 1];
+          const bits = (v0 >= 0 ? 1 : 0) | (v1 >= 0 ? 2 : 0) | (v2 >= 0 ? 4 : 0) | (v3 >= 0 ? 8 : 0)
+                     | (v4 >= 0 ? 16 : 0) | (v5 >= 0 ? 32 : 0) | (v6 >= 0 ? 64 : 0) | (v7 >= 0 ? 128 : 0);
           if (bits === 0 || bits === 255) continue;
+          cornerVals[0] = v0; cornerVals[1] = v1; cornerVals[2] = v2; cornerVals[3] = v3;
+          cornerVals[4] = v4; cornerVals[5] = v5; cornerVals[6] = v6; cornerVals[7] = v7;
           let cx = 0, cy = 0, cz = 0, cr = 0;
           for (let e = 0; e < 12; e++) {
             const a = CUBE_EDGES[e][0], b = CUBE_EDGES[e][1];
@@ -2935,24 +3013,34 @@
           }
           if (cr > 0) {
             const inv = 1 / cr;
-            cellToVert[base] = vertsList.length / 3;
+            cellToVert[ly + (x - bx0)] = vertsList.length / 3;
             vertsList.push((x - 1 + cx * inv) * spX, (y - 1 + cy * inv) * spY, (z - 1 + cz * inv) * spZ);
           }
         }
+      }
+    }
 
     const facesList = [];
     const emitQ = (a, b, c, d, flip) => {
       if (a < 0 || b < 0 || c < 0 || d < 0) return;
       if (!flip) facesList.push(a, b, c, a, c, d); else facesList.push(a, d, c, a, c, b);
     };
-    for (let z = 1; z < pz - 1; z++)
-      for (let y = 1; y < py - 1; y++)
-        for (let x = 1; x < px - 1; x++) {
+    const qz0 = Math.max(1, bz0 + 1), qz1 = Math.min(pz - 2, bz1);
+    const qy0 = Math.max(1, by0 + 1), qy1 = Math.min(py - 2, by1);
+    const qx0 = Math.max(1, bx0 + 1), qx1 = Math.min(px - 2, bx1);
+    for (let z = qz0; z <= qz1; z++) {
+      const lz = (z - bz0) * bwh;
+      for (let y = qy0; y <= qy1; y++) {
+        const ly = lz + (y - by0) * bw;
+        for (let x = qx0; x <= qx1; x++) {
           const base = z * pyx + y * px + x, in0 = field[base] >= 0;
-          if (in0 !== (field[base+1] >= 0)) emitQ(cellToVert[base-px-pyx], cellToVert[base-pyx], cellToVert[base], cellToVert[base-px], !in0);
-          if (in0 !== (field[base+px] >= 0)) emitQ(cellToVert[base-1-pyx], cellToVert[base-1], cellToVert[base], cellToVert[base-pyx], !in0);
-          if (in0 !== (field[base+pyx] >= 0)) emitQ(cellToVert[base-1-px], cellToVert[base-px], cellToVert[base], cellToVert[base-1], !in0);
+          const lb = ly + (x - bx0);
+          if (in0 !== (field[base + 1] >= 0)) emitQ(cellToVert[lb - bw - bwh], cellToVert[lb - bwh], cellToVert[lb], cellToVert[lb - bw], !in0);
+          if (in0 !== (field[base + px] >= 0)) emitQ(cellToVert[lb - 1 - bwh], cellToVert[lb - 1], cellToVert[lb], cellToVert[lb - bwh], !in0);
+          if (in0 !== (field[base + pyx] >= 0)) emitQ(cellToVert[lb - 1 - bw], cellToVert[lb - bw], cellToVert[lb], cellToVert[lb - 1], !in0);
         }
+      }
+    }
 
     const vertices = new Float32Array(vertsList), faces = new Uint32Array(facesList);
     const nVerts = vertices.length / 3, nFaces = faces.length / 3;
@@ -5060,10 +5148,41 @@
     $('btnResetEdits').disabled = !state.editFields || (noUndo && state.redoStack.length === 0);
   }
 
-  function pushUndoSnapshot(target) {
+  function extractFieldBbox(field, sx, sy, bbox) {
+    const px = sx + 2, py = sy + 2, pyx = py * px;
+    const bw = bbox.x1 - bbox.x0 + 1, bh = bbox.y1 - bbox.y0 + 1, bd = bbox.z1 - bbox.z0 + 1;
+    const out = new Float32Array(bw * bh * bd);
+    let k = 0;
+    for (let z = bbox.z0; z <= bbox.z1; z++) {
+      const zOff = (z + 1) * pyx;
+      for (let y = bbox.y0; y <= bbox.y1; y++) {
+        const row = zOff + (y + 1) * px + 1;
+        for (let x = bbox.x0; x <= bbox.x1; x++) out[k++] = field[row + x];
+      }
+    }
+    return out;
+  }
+
+  function restoreFieldBbox(field, sx, sy, bbox, data) {
+    const px = sx + 2, py = sy + 2, pyx = py * px;
+    let k = 0;
+    for (let z = bbox.z0; z <= bbox.z1; z++) {
+      const zOff = (z + 1) * pyx;
+      for (let y = bbox.y0; y <= bbox.y1; y++) {
+        const row = zOff + (y + 1) * px + 1;
+        for (let x = bbox.x0; x <= bbox.x1; x++) field[row + x] = data[k++];
+      }
+    }
+  }
+
+  function pushUndoSnapshot(target, bbox = null) {
     const f = getActiveField(target);
     if (!f) return;
-    state.undoStack.push({ target, data: new Float32Array(f) });
+    if (bbox && state.editFields) {
+      state.undoStack.push({ target, bbox, data: extractFieldBbox(f, state.editFields.sx, state.editFields.sy, bbox) });
+    } else {
+      state.undoStack.push({ target, data: new Float32Array(f) });
+    }
     if (state.undoStack.length > 15) state.undoStack.shift();
     state.redoStack.length = 0;
     updateUndoButtons();
@@ -5183,8 +5302,14 @@
     const snap = state.undoStack.pop();
     const cur = getActiveField(snap.target);
     if (cur) {
-      state.redoStack.push({ target: snap.target, data: new Float32Array(cur) });
-      cur.set(snap.data);
+      if (snap.bbox) {
+        const { sx, sy } = state.editFields;
+        state.redoStack.push({ target: snap.target, bbox: snap.bbox, data: extractFieldBbox(cur, sx, sy, snap.bbox) });
+        restoreFieldBbox(cur, sx, sy, snap.bbox, snap.data);
+      } else {
+        state.redoStack.push({ target: snap.target, data: new Float32Array(cur) });
+        cur.set(snap.data);
+      }
       commitFieldEdit(snap.target, 'Hoàn tác');
     }
     updateUndoButtons();
@@ -5195,8 +5320,14 @@
     const snap = state.redoStack.pop();
     const cur = getActiveField(snap.target);
     if (cur) {
-      state.undoStack.push({ target: snap.target, data: new Float32Array(cur) });
-      cur.set(snap.data);
+      if (snap.bbox) {
+        const { sx, sy } = state.editFields;
+        state.undoStack.push({ target: snap.target, bbox: snap.bbox, data: extractFieldBbox(cur, sx, sy, snap.bbox) });
+        restoreFieldBbox(cur, sx, sy, snap.bbox, snap.data);
+      } else {
+        state.undoStack.push({ target: snap.target, data: new Float32Array(cur) });
+        cur.set(snap.data);
+      }
       commitFieldEdit(snap.target, 'Làm lại');
     }
     updateUndoButtons();
@@ -5358,10 +5489,25 @@
     const ef = state.editFields, field = getActiveField(target);
     if (!ef || !field || !hitPtsMm.length) return 0;
 
-    pushUndoSnapshot(target);
     const { sx, sy, sz, spX, spY, spZ } = ef;
     const px = sx + 2, py = sy + 2, pyx = py * px;
     const r2 = radiusMm * radiusMm;
+
+    // Compute tight 3D stroke bounding box (1000x smaller than full volume!)
+    let bx0 = sx - 1, bx1 = 0, by0 = sy - 1, by1 = 0, bz0 = sz - 1, bz1 = 0;
+    for (const [hx, hy, hz] of hitPtsMm) {
+      const lx0 = Math.max(0, Math.floor((hx - radiusMm) / spX)), lx1 = Math.min(sx - 1, Math.ceil((hx + radiusMm) / spX));
+      const ly0 = Math.max(0, Math.floor((hy - radiusMm) / spY)), ly1 = Math.min(sy - 1, Math.ceil((hy + radiusMm) / spY));
+      const lz0 = Math.max(0, Math.floor((hz - radiusMm) / spZ)), lz1 = Math.min(sz - 1, Math.ceil((hz + radiusMm) / spZ));
+      if (lx0 < bx0) bx0 = lx0; if (lx1 > bx1) bx1 = lx1;
+      if (ly0 < by0) by0 = ly0; if (ly1 > by1) by1 = ly1;
+      if (lz0 < bz0) bz0 = lz0; if (lz1 > bz1) bz1 = lz1;
+    }
+    if (bx1 < bx0 || by1 < by0 || bz1 < bz0) return 0;
+    const bbox = { x0: bx0, x1: bx1, y0: by0, y1: by1, z0: bz0, z1: bz1 };
+    const bw = bx1 - bx0 + 1, bh = by1 - by0 + 1, bd = bz1 - bz0 + 1, bwh = bw * bh;
+
+    pushUndoSnapshot(target, bbox);
     let touched = 0;
 
     if (mode === 'erase') {
@@ -5388,12 +5534,10 @@
       }
       commitFieldEdit(target, 'Cọ xóa 3D');
     } else if (mode === 'flatten') {
-      // Curvature-following bump depression: uses local per-voxel outward normal blended with stroke normal
-      // so protruding bumps are shaved smoothly ALONG the curved contour without creating flat spots or punching through!
-      const shaveMm = 0.35 + strength * 0.22; // ~0.57 mm (strength 1) to ~2.55 mm (strength 10)
+      const shaveMm = 0.35 + strength * 0.22;
       const depthGuard = Math.max(2.6, shaveMm + 1.4);
-      const weightMask = new Float32Array(field.length);
-      const maxDelta = new Float32Array(field.length);
+      const weightMask = new Float32Array(bw * bh * bd);
+      const maxDelta = new Float32Array(bw * bh * bd);
 
       for (const [hx, hy, hz] of hitPtsMm) {
         const gx0 = Math.max(1, Math.min(sx, Math.round(hx / spX) + 1));
@@ -5407,24 +5551,23 @@
         if (cnLen > 1e-4) { cnx /= cnLen; cny /= cnLen; cnz /= cnLen; }
         else { cnx = 0; cny = 0; cnz = 0; }
 
-        const x0 = Math.max(0, Math.floor((hx - radiusMm) / spX)), x1 = Math.min(sx - 1, Math.ceil((hx + radiusMm) / spX));
-        const y0 = Math.max(0, Math.floor((hy - radiusMm) / spY)), y1 = Math.min(sy - 1, Math.ceil((hy + radiusMm) / spY));
-        const z0 = Math.max(0, Math.floor((hz - radiusMm) / spZ)), z1 = Math.min(sz - 1, Math.ceil((hz + radiusMm) / spZ));
+        const x0 = Math.max(bx0, Math.floor((hx - radiusMm) / spX)), x1 = Math.min(bx1, Math.ceil((hx + radiusMm) / spX));
+        const y0 = Math.max(by0, Math.floor((hy - radiusMm) / spY)), y1 = Math.min(by1, Math.ceil((hy + radiusMm) / spY));
+        const z0 = Math.max(bz0, Math.floor((hz - radiusMm) / spZ)), z1 = Math.min(bz1, Math.ceil((hz + radiusMm) / spZ));
 
         for (let z = z0; z <= z1; z++) {
-          const dz = z * spZ - hz;
+          const dz = z * spZ - hz, lz = (z - bz0) * bwh;
           for (let y = y0; y <= y1; y++) {
-            const dy = y * spY - hy, pRow = (z + 1) * pyx + (y + 1) * px + 1;
+            const dy = y * spY - hy, pRow = (z + 1) * pyx + (y + 1) * px + 1, ly = lz + (y - by0) * bw;
             for (let x = x0; x <= x1; x++) {
               const dx = x * spX - hx;
               const d2 = dx*dx + dy*dy + dz*dz;
               if (d2 > r2) continue;
-              const pi = pRow + x;
+              const pi = pRow + x, li = ly + (x - bx0);
               const uRad = Math.max(0, 1 - d2 / r2);
               const wSmooth = uRad * uRad;
-              if (wSmooth > weightMask[pi]) weightMask[pi] = wSmooth;
+              if (wSmooth > weightMask[li]) weightMask[li] = wSmooth;
 
-              // Local curved outward normal blended smoothly with center normal to follow dome curvature
               let lnx = -(field[pi + 1] - field[pi - 1]) / (2 * spX);
               let lny = -(field[pi + px] - field[pi - px]) / (2 * spY);
               let lnz = -(field[pi + pyx] - field[pi - pyx]) / (2 * spZ);
@@ -5432,7 +5575,6 @@
               let nx = cnx, ny = cny, nz = cnz;
               if (lnLen > 1e-4 && cnLen > 1e-4) {
                 lnx /= lnLen; lny /= lnLen; lnz /= lnLen;
-                // Only blend if local normal aligns with outer surface (not opposite inner wall)
                 if (lnx * cnx + lny * cny + lnz * cnz > 0.25) {
                   nx = 0.55 * lnx + 0.45 * cnx;
                   ny = 0.55 * lny + 0.45 * cny;
@@ -5443,48 +5585,54 @@
               }
 
               const depthIn = (cnLen > 1e-4) ? -(dx * nx + dy * ny + dz * nz) : 0;
-              if (depthIn > depthGuard) continue; // protect inner wall from punching through!
+              if (depthIn > depthGuard) continue;
               const t2 = Math.max(0, d2 - depthIn * depthIn);
               const u = Math.max(0, 1 - t2 / r2);
-              const bell = u * u; // smooth quartic bell curve -> zero crease at brush rim!
+              const bell = u * u;
               const depthFade = depthIn > 0 ? Math.max(0, 1 - Math.max(0, depthIn - shaveMm) / Math.max(0.8, depthGuard - shaveMm)) : 1;
               const dVal = shaveMm * 200.0 * bell * depthFade;
-              if (dVal > maxDelta[pi]) maxDelta[pi] = dVal;
+              if (dVal > maxDelta[li]) maxDelta[li] = dVal;
             }
           }
         }
       }
 
-      for (let i = 0; i < field.length; i++) {
-        if (maxDelta[i] > 0) {
-          if (field[i] >= 0) touched++;
-          field[i] = Math.max(-400.0, field[i] - maxDelta[i]);
+      for (let z = bz0; z <= bz1; z++) {
+        const lz = (z - bz0) * bwh;
+        for (let y = by0; y <= by1; y++) {
+          const pRow = (z + 1) * pyx + (y + 1) * px + 1, ly = lz + (y - by0) * bw;
+          for (let x = bx0; x <= bx1; x++) {
+            const dVal = maxDelta[ly + (x - bx0)];
+            if (dVal > 0) {
+              const pi = pRow + x;
+              if (field[pi] >= 0) touched++;
+              field[pi] = Math.max(-400.0, field[pi] - dVal);
+            }
+          }
         }
       }
 
-      // Volume-preserving anisotropic Taubin fairing blends the shaved bump smoothly along the curve!
       const blendPasses = Math.max(3, Math.round(2 + strength * 0.6));
-      applyAnisotropicTaubinScalarFairing(field, weightMask, sx, sy, sz, spX, spY, spZ, blendPasses);
+      applyAnisotropicTaubinScalarFairing(field, weightMask, sx, sy, sz, spX, spY, spZ, blendPasses, bbox);
       commitFieldEdit(target, 'Ép mượt theo đường cong');
     } else if (mode === 'smooth') {
-      // Curvature-preserving anisotropic Taubin 3D scalar fairing inside the touched spheres (ZERO shrinkage!)
-      const weightMask = new Float32Array(field.length);
+      const weightMask = new Float32Array(bw * bh * bd);
       for (const [hx, hy, hz] of hitPtsMm) {
-        const x0 = Math.max(0, Math.floor((hx - radiusMm) / spX)), x1 = Math.min(sx - 1, Math.ceil((hx + radiusMm) / spX));
-        const y0 = Math.max(0, Math.floor((hy - radiusMm) / spY)), y1 = Math.min(sy - 1, Math.ceil((hy + radiusMm) / spY));
-        const z0 = Math.max(0, Math.floor((hz - radiusMm) / spZ)), z1 = Math.min(sz - 1, Math.ceil((hz + radiusMm) / spZ));
+        const x0 = Math.max(bx0, Math.floor((hx - radiusMm) / spX)), x1 = Math.min(bx1, Math.ceil((hx + radiusMm) / spX));
+        const y0 = Math.max(by0, Math.floor((hy - radiusMm) / spY)), y1 = Math.min(by1, Math.ceil((hy + radiusMm) / spY));
+        const z0 = Math.max(bz0, Math.floor((hz - radiusMm) / spZ)), z1 = Math.min(bz1, Math.ceil((hz + radiusMm) / spZ));
         for (let z = z0; z <= z1; z++) {
-          const dz = z * spZ - hz;
+          const dz = z * spZ - hz, lz = (z - bz0) * bwh;
           for (let y = y0; y <= y1; y++) {
-            const dy = y * spY - hy, pRow = (z + 1) * pyx + (y + 1) * px + 1;
+            const dy = y * spY - hy, ly = lz + (y - by0) * bw;
             for (let x = x0; x <= x1; x++) {
               const dx = x * spX - hx;
               const d2 = dx*dx + dy*dy + dz*dz;
               if (d2 <= r2) {
                 const u = 1 - d2 / r2;
                 const w = u * u;
-                const pi = pRow + x;
-                if (w > weightMask[pi]) weightMask[pi] = w;
+                const li = ly + (x - bx0);
+                if (w > weightMask[li]) weightMask[li] = w;
                 touched++;
               }
             }
@@ -5492,7 +5640,7 @@
         }
       }
       const smoothPasses = Math.max(3, Math.round(2 + strength * 0.9));
-      applyAnisotropicTaubinScalarFairing(field, weightMask, sx, sy, sz, spX, spY, spZ, smoothPasses);
+      applyAnisotropicTaubinScalarFairing(field, weightMask, sx, sy, sz, spX, spY, spZ, smoothPasses, bbox);
       commitFieldEdit(target, 'Làm mượt theo đường cong');
     }
     return touched;
