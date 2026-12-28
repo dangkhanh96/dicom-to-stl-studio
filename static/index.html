@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>DICOM to STL Studio v8 — CT Sọ &amp; CT Cột sống</title>
+  <title>DICOM to STL Studio v10 — CT Sọ &amp; CT Cột sống</title>
   <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
   <style>
     :root {
@@ -124,8 +124,8 @@
       <div class="flex flex-wrap items-center gap-2">
         <label for="dicomFilesInput" class="cursor-pointer inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-[var(--card)] border border-[var(--border)] hover:border-[var(--primary)] transition-colors">
           <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-          Chọn file .dcm
-          <input id="dicomFilesInput" type="file" multiple class="hidden" accept=".dcm,.dicom,application/dicom,*" />
+          Chọn .dcm / .zip
+          <input id="dicomFilesInput" type="file" multiple class="hidden" accept=".dcm,.dicom,.zip,application/dicom,application/zip,*" />
         </label>
         <label for="dicomFolderInput" class="cursor-pointer inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-[var(--card)] border border-[var(--border)] hover:border-[var(--primary)] transition-colors">
           <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
@@ -136,6 +136,13 @@
           <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
           <span id="btnLoadSampleLabel">CT mẫu (Khuyết sọ)</span>
         </button>
+        <button id="btnSaveProject" type="button" title="Lưu toàn bộ thông số, trục đối xứng, nét đo và vùng đã cắt gọt thành file .ctproj.json" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-[var(--card)] border border-[var(--border)] hover:border-[var(--primary)] transition-colors">
+          Lưu dự án
+        </button>
+        <label for="projectFileInput" title="Mở lại file dự án .ctproj.json đã lưu" class="cursor-pointer inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-[var(--card)] border border-[var(--border)] hover:border-[var(--primary)] transition-colors">
+          Mở dự án
+          <input id="projectFileInput" type="file" accept=".json,.ctproj.json,application/json" class="hidden" />
+        </label>
       </div>
     </header>
 
@@ -204,6 +211,17 @@
               <span class="text-[var(--muted-foreground)] font-mono">≥ 350 HU</span>
             </button>
           </div>
+          <div class="pt-2 border-t border-[var(--border)] space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs font-semibold text-[var(--foreground)]">Tách từng đốt sống (STL riêng)</span>
+              <div class="flex items-center gap-1">
+                <button id="btnSplitVertebrae" type="button" class="px-2.5 py-1 rounded-md text-xs font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90">Tự động tách</button>
+                <button id="btnClearVertebraSplit" type="button" class="hidden px-2 py-1 rounded-md text-xs bg-[var(--content)] border border-[var(--border)] hover:border-[var(--warning)]">Gộp lại</button>
+              </div>
+            </div>
+            <div id="vertebraList" class="hidden max-h-48 overflow-y-auto space-y-1 pr-0.5"></div>
+          </div>
+
           <p class="text-xs text-[var(--muted-foreground)] leading-relaxed">
             <strong>Mẹo cắt lọc nhanh:</strong> Dùng <strong>Khoanh cắt</strong> bên 3D (tick <em>Chỉ giữ bên trong vòng</em>) để giữ đúng đoạn đốt sống cần lấy, hoặc dùng <strong>Xóa mảng rời</strong> để bỏ xương sườn/chậu thừa chỉ bằng 1 click.
           </p>
@@ -312,6 +330,61 @@
               <input id="chkShowSymLine" type="checkbox" checked class="rounded accent-[var(--primary)]" />
               Hiện đường trục đối xứng &amp; vùng vá trên ảnh 2D
             </label>
+
+            <!-- CAD Implant Finishing Accordion (Thickness · Sinus Fill · Perfusion Holes · Fixation Tabs) -->
+            <details id="cadFinishAccordion" class="pt-2 border-t border-[var(--border)] space-y-2">
+              <summary class="text-xs font-semibold text-[var(--primary)] cursor-pointer select-none">
+                Hoàn thiện mảnh ghép in 3D (Độ dày · Lỗ thoát dịch · Tai vít)
+              </summary>
+              <div class="space-y-2 pt-2">
+                <label class="flex items-center gap-2 text-xs cursor-pointer">
+                  <input id="chkFillCavities" type="checkbox" checked class="rounded accent-[var(--primary)]" />
+                  <span>Lấp kín hốc xoang rỗng bên trong miếng vá</span>
+                </label>
+
+                <label class="flex items-center gap-2 text-xs cursor-pointer">
+                  <input id="chkUniformThickness" type="checkbox" class="rounded accent-[var(--primary)]" />
+                  <span class="font-medium">Đồng nhất độ dày miếng vá (in PEEK / Titan)</span>
+                </label>
+                <div id="thicknessControlsWrap" class="hidden pl-5 space-y-1.5">
+                  <div class="flex justify-between text-xs">
+                    <label for="sliderPatchThickness" class="text-[var(--muted-foreground)]">Độ dày đồng nhất</label>
+                    <span id="valPatchThickness" class="font-mono font-semibold tabular-nums">4.5 mm</span>
+                  </div>
+                  <input id="sliderPatchThickness" type="range" min="3.0" max="7.0" step="0.5" value="4.5" class="w-full" />
+                  <label class="flex items-center gap-1.5 text-xs text-[var(--muted-foreground)] cursor-pointer">
+                    <input id="chkBevelRim" type="checkbox" checked class="rounded accent-[var(--primary)]" />
+                    Vát mép viền tiếp xúc mượt (Bevel)
+                  </label>
+                </div>
+
+                <label class="flex items-center gap-2 text-xs cursor-pointer">
+                  <input id="chkPerfusionHoles" type="checkbox" class="rounded accent-[var(--primary)]" />
+                  <span class="font-medium">Đục lưới lỗ thoát dịch (Perfusion Holes)</span>
+                </label>
+                <div id="holesControlsWrap" class="hidden pl-5 grid grid-cols-2 gap-2">
+                  <div>
+                    <div class="flex justify-between text-[11px]">
+                      <span class="text-[var(--muted-foreground)]">Đường kính</span>
+                      <span id="valHoleDiam" class="font-mono font-semibold">3.0 mm</span>
+                    </div>
+                    <input id="sliderHoleDiam" type="range" min="2.0" max="5.0" step="0.5" value="3.0" class="w-full" />
+                  </div>
+                  <div>
+                    <div class="flex justify-between text-[11px]">
+                      <span class="text-[var(--muted-foreground)]">Khoảng cách</span>
+                      <span id="valHoleSpacing" class="font-mono font-semibold">16 mm</span>
+                    </div>
+                    <input id="sliderHoleSpacing" type="range" min="12" max="24" step="2" value="16" class="w-full" />
+                  </div>
+                </div>
+
+                <label class="flex items-center gap-2 text-xs cursor-pointer">
+                  <input id="chkFixationTabs" type="checkbox" class="rounded accent-[var(--primary)]" />
+                  <span>Thêm 4 tai bắt nẹp vít quanh viền xương</span>
+                </label>
+              </div>
+            </details>
           </div>
         </div>
 
@@ -371,7 +444,7 @@
 
           <!-- Dropzone compact -->
           <div id="dropZone" class="rounded-lg bg-[var(--content)] border border-dashed border-[var(--border)] px-3 py-2.5 text-center transition-colors cursor-pointer">
-            <div class="text-xs font-medium">Kéo thả thư mục / file CT DICOM (.dcm) vào đây</div>
+            <div class="text-xs font-medium">Kéo thả thư mục CT, file .dcm hoặc file nén .zip vào đây</div>
           </div>
         </div>
       </aside>
@@ -400,15 +473,17 @@
             </div>
           </div>
 
-          <!-- 2D CT Editing & Symmetry Toolbar -->
+          <!-- 2D CT Editing, Symmetry, Landmark & Measurement Toolbar -->
           <div class="rounded-lg bg-[var(--content)] border border-[var(--border)] p-2 space-y-2">
             <div class="flex flex-wrap items-center justify-between gap-1">
               <div class="flex flex-wrap items-center gap-1">
-                <button data-tool2d="view" class="tool2d-btn px-2 py-1 rounded text-xs font-medium bg-[var(--primary)] text-[var(--primary-foreground)]">Xem / Đo HU</button>
-                <button data-tool2d="sym2d" class="tool2d-btn skull-only px-2 py-1 rounded text-xs font-medium bg-[var(--card)] text-[var(--foreground)] border border-[var(--border)]">Chỉnh trục ĐX</button>
-                <button data-tool2d="erase2d" class="tool2d-btn px-2 py-1 rounded text-xs font-medium bg-[var(--card)] text-[var(--foreground)] border border-[var(--border)]">Cọ xóa 2D</button>
-                <button data-tool2d="lasso2d" class="tool2d-btn px-2 py-1 rounded text-xs font-medium bg-[var(--card)] text-[var(--foreground)] border border-[var(--border)]">Khoanh xóa 2D</button>
-                <button data-tool2d="paint2d" class="tool2d-btn px-2 py-1 rounded text-xs font-medium bg-[var(--card)] text-[var(--foreground)] border border-[var(--border)]">Tô thêm 2D</button>
+                <button data-tool2d="view" class="tool2d-btn px-2 py-1 rounded text-xs font-medium bg-[var(--primary)] text-[var(--primary-foreground)]">Xem / HU</button>
+                <button data-tool2d="sym2d" class="tool2d-btn skull-only px-2 py-1 rounded text-xs font-medium bg-[var(--card)] text-[var(--foreground)] border border-[var(--border)]">Trục ĐX</button>
+                <button data-tool2d="landmark2d" class="tool2d-btn skull-only px-2 py-1 rounded text-xs font-medium bg-[var(--card)] text-[var(--foreground)] border border-[var(--border)]" title="Click 3 mốc giải phẫu (Nasion, Inion, Đỉnh/Basion) để tự khóa trục đối xứng 3D">Căn 3 mốc</button>
+                <button data-tool2d="erase2d" class="tool2d-btn px-2 py-1 rounded text-xs font-medium bg-[var(--card)] text-[var(--foreground)] border border-[var(--border)]">Cọ xóa</button>
+                <button data-tool2d="lasso2d" class="tool2d-btn px-2 py-1 rounded text-xs font-medium bg-[var(--card)] text-[var(--foreground)] border border-[var(--border)]">Khoanh xóa</button>
+                <button data-tool2d="paint2d" class="tool2d-btn px-2 py-1 rounded text-xs font-medium bg-[var(--card)] text-[var(--foreground)] border border-[var(--border)]">Tô thêm</button>
+                <button data-tool2d="measure2d" class="tool2d-btn px-2 py-1 rounded text-xs font-medium bg-[var(--card)] text-[var(--foreground)] border border-[var(--border)]" title="Đo khoảng cách (mm) hoặc góc / góc Cobb (°) trực tiếp trên lát cắt CT">Đo mm/Góc</button>
               </div>
               <button id="btnUndo2D" type="button" disabled title="Hoàn tác (Ctrl+Z)" class="px-2 py-1 rounded text-xs bg-[var(--card)] border border-[var(--border)] disabled:opacity-35 hover:border-[var(--primary)]">↶</button>
             </div>
@@ -434,6 +509,25 @@
               <div class="flex items-center gap-1">
                 <button id="btnSetSagittalMid" type="button" title="Đặt lát Sagittal đang xem làm trục giữa đối xứng (Offset X)" class="px-2 py-0.5 rounded bg-[var(--card)] border border-[var(--border)] hover:border-[var(--primary)] text-[var(--foreground)]">Đặt giữa (Sag)</button>
                 <button id="btnResetSymAngles" type="button" title="Đặt lại góc Yaw, Roll, Pitch về 0°" class="px-2 py-0.5 rounded bg-[var(--card)] border border-[var(--border)] hover:border-[var(--warning)] text-[var(--foreground)]">0°</button>
+              </div>
+            </div>
+
+            <div id="landmark2dOptionsBar" class="hidden skull-only flex flex-wrap items-center justify-between gap-1.5 pt-1.5 border-t border-[var(--border)] text-xs">
+              <span id="landmarkHintText" class="text-[var(--foreground)] font-medium">Mốc 1/3: Click gốc mũi / giữa trán (Nasion)</span>
+              <div class="flex items-center gap-1">
+                <button id="btnApplyLandmarks" type="button" disabled class="px-2 py-0.5 rounded bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold disabled:opacity-40">Khóa trục</button>
+                <button id="btnClearLandmarks" type="button" class="px-2 py-0.5 rounded bg-[var(--card)] border border-[var(--border)] text-[var(--foreground)]">Xóa mốc</button>
+              </div>
+            </div>
+
+            <div id="measure2dOptionsBar" class="hidden flex flex-wrap items-center justify-between gap-1.5 pt-1.5 border-t border-[var(--border)] text-xs">
+              <div class="flex items-center gap-1">
+                <button id="btnMeasureDist" type="button" class="px-2 py-0.5 rounded bg-[var(--primary)] text-[var(--primary-foreground)] font-medium">Khoảng cách (mm)</button>
+                <button id="btnMeasureAngle" type="button" class="px-2 py-0.5 rounded bg-[var(--card)] border border-[var(--border)] text-[var(--foreground)] font-medium">Góc / Cobb (°)</button>
+              </div>
+              <div class="flex items-center gap-2">
+                <span id="measureHintText" class="text-[var(--muted-foreground)]">Click 2 điểm để đo mm</span>
+                <button id="btnClearMeasures" type="button" class="px-2 py-0.5 rounded bg-[var(--card)] border border-[var(--border)] hover:border-[var(--warning)] text-[var(--foreground)]">Xóa đo</button>
               </div>
             </div>
           </div>
@@ -579,14 +673,26 @@
           </div>
 
           <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
-            <div class="flex items-center gap-1">
+            <div class="flex flex-wrap items-center gap-1">
               <button data-mode="solid" class="mode-btn px-2 py-0.5 rounded border border-[var(--primary)] bg-[var(--content)]">Đặc</button>
               <button data-mode="wire" class="mode-btn px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--content)]">Lưới</button>
               <button data-mode="xray" class="mode-btn px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--content)]">X-Quang</button>
+              <button data-mode="heatmap" class="mode-btn skull-only px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--content)]" title="Tô màu kiểm tra sai lệch độ khít viền miếng vá so với xương thật">Bản đồ khít</button>
             </div>
             <div class="flex items-center gap-1.5">
               <button id="btnAutoRotate" type="button" class="px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--content)]">Xoay</button>
               <button id="btnResetCam" type="button" class="px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--content)]">Đặt lại góc</button>
+            </div>
+          </div>
+
+          <!-- Rim Fit Heatmap Legend (Skull-only, visible in heatmap mode) -->
+          <div id="heatmapLegendBar" class="hidden skull-only rounded-lg bg-[var(--content)] border border-[var(--border)] px-2.5 py-1.5 text-[11px] flex flex-wrap items-center justify-between gap-2">
+            <span id="heatmapSummary" class="font-mono font-semibold text-[var(--foreground)]">Độ khít viền: —</span>
+            <div class="flex items-center gap-2 text-[var(--muted-foreground)]">
+              <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full inline-block" style="background:#22c55e"></span>≤0.5mm</span>
+              <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full inline-block" style="background:#eab308"></span>0.5–1.4mm</span>
+              <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full inline-block" style="background:#ef4444"></span>&gt;1.4mm</span>
+              <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full inline-block" style="background:#38bdf8"></span>Vòm giữa</span>
             </div>
           </div>
 
@@ -651,19 +757,36 @@
       meanRimShiftMm: 0.0,
       showLine: true,
       dice: 0,
+      // v10 CAD Implant Finishing options (Skull-only)
+      fillCavities: true,
+      uniformThickness: false,
+      thicknessMm: 4.5,
+      bevelRim: true,
+      perfusionHoles: false,
+      holeDiamMm: 3.0,
+      holeSpacingMm: 16,
+      fixationTabs: false,
     },
 
     // Downsampled working patch mask (for instant 2D orange overlay!)
     patchMaskInfo: null,   // { mask: Uint8Array, sx, sy, sz, step }
 
-    // 3 Reconstructed 3D Meshes
+    // 3 Reconstructed 3D Meshes + v10 Rim Heatmap & Spine Vertebra Segments
     origMesh: null,
     patchMesh: null,
     patchedFullMesh: null,
+    heatmapStats: null,    // { meanRimMm, pctGood, rimVerts }
+    vertebraSegments: [],  // [{ id, label, colorRgb, colorHex, visible, mesh, volumeCm3 }]
+
+    // v10 3-Point Anatomical Landmarks & 2D Ruler / Cobb Angle Measurements
+    landmarks3D: [],       // up to 3: { name, vx, vy, vz, mmX, mmY, mmZ }
+    measureMode: 'dist',   // 'dist' | 'angle'
+    measures2D: [],        // completed: { type, axis, sliceIdx, pts, label }
+    activeMeasurePts: [],  // in-progress clicks
 
     // Interactive 2D & 3D Sculpting / Trimming State
-    editTool: 'orbit',     // 'orbit' | 'lasso' | 'erase' | 'island' | 'smooth'
-    editTool2D: 'view',    // 'view' | 'erase2d' | 'lasso2d' | 'paint2d'
+    editTool: 'orbit',     // 'orbit' | 'flatten' | 'smooth' | 'lasso' | 'erase' | 'island'
+    editTool2D: 'view',    // 'view' | 'sym2d' | 'landmark2d' | 'erase2d' | 'lasso2d' | 'paint2d' | 'measure2d'
     editTarget: 'patch',   // 'patch' | 'orig'
     brushMm: 12,
     brushStrength: 5,      // 1..10 strength for Flatten/Depress & Local Smooth
@@ -678,7 +801,7 @@
     redoStack: [],
 
     viewLayer: 'both',     // 'both' | 'patch' | 'full' | 'orig'
-    renderMode: 'solid',   // 'solid' | 'wire' | 'xray'
+    renderMode: 'solid',   // 'solid' | 'wire' | 'xray' | 'heatmap'
     autoRotate: true,
     cam: { yaw: -0.75, pitch: 0.22, dist: 2.35, panX: 0, panY: 0 },
   };
@@ -697,15 +820,289 @@
   $('btnCloseBanner').addEventListener('click', () => $('statusBanner').classList.add('hidden'));
 
   // =========================================================================
-  // 2. PURE-JS DICOM PARSER & STRICT SERIES GROUPING
+  // 2. PURE-JS ZIP UNPACKER + COMPRESSED DICOM PARSER (RLE / JPEG LOSSLESS / JPEG)
   // =========================================================================
   const LONG_VRS = new Set(['OB', 'OD', 'OF', 'OL', 'OV', 'OW', 'SQ', 'SV', 'UC', 'UN', 'UR', 'UT', 'UV']);
   const COMPRESSED_TS = {
     '1.2.840.10008.1.2.4.50': 'JPEG Baseline', '1.2.840.10008.1.2.4.51': 'JPEG Extended',
-    '1.2.840.10008.1.2.4.57': 'JPEG Lossless', '1.2.840.10008.1.2.4.70': 'JPEG Lossless',
+    '1.2.840.10008.1.2.4.57': 'JPEG Lossless', '1.2.840.10008.1.2.4.70': 'JPEG Lossless SV1',
     '1.2.840.10008.1.2.4.80': 'JPEG-LS', '1.2.840.10008.1.2.4.90': 'JPEG 2000 Lossless',
     '1.2.840.10008.1.2.4.91': 'JPEG 2000', '1.2.840.10008.1.2.5': 'RLE Lossless',
   };
+
+  async function extractZipEntries(arrayBuffer) {
+    const bytes = new Uint8Array(arrayBuffer);
+    const view = new DataView(arrayBuffer);
+    const n = bytes.length;
+    // Locate End of Central Directory record (PK\x05\x06)
+    let eocd = -1;
+    for (let i = n - 22; i >= Math.max(0, n - 65558); i--) {
+      if (bytes[i] === 0x50 && bytes[i + 1] === 0x4B && bytes[i + 2] === 0x05 && bytes[i + 3] === 0x06) { eocd = i; break; }
+    }
+    if (eocd < 0) return [];
+    const totalEntries = view.getUint16(eocd + 10, true);
+    let cdPos = view.getUint32(eocd + 16, true);
+    const out = [];
+    const td = new TextDecoder('utf-8');
+
+    for (let idx = 0; idx < totalEntries && cdPos + 46 <= n; idx++) {
+      if (view.getUint32(cdPos, true) !== 0x02014B50) break;
+      const method = view.getUint16(cdPos + 10, true);
+      const compSize = view.getUint32(cdPos + 20, true);
+      const uncompSize = view.getUint32(cdPos + 24, true);
+      const nameLen = view.getUint16(cdPos + 28, true);
+      const extraLen = view.getUint16(cdPos + 30, true);
+      const commLen = view.getUint16(cdPos + 32, true);
+      const localOff = view.getUint32(cdPos + 42, true);
+      const name = td.decode(bytes.subarray(cdPos + 46, cdPos + 46 + nameLen));
+      cdPos += 46 + nameLen + extraLen + commLen;
+
+      if (name.endsWith('/') || name.includes('__MACOSX/') || name.split('/').pop().startsWith('.')) continue;
+      if (uncompSize < 132 || localOff + 30 > n || view.getUint32(localOff, true) !== 0x04034B50) continue;
+      const lNameLen = view.getUint16(localOff + 26, true);
+      const lExtraLen = view.getUint16(localOff + 28, true);
+      const dataStart = localOff + 30 + lNameLen + lExtraLen;
+      if (dataStart + compSize > n) continue;
+      const compSlice = bytes.subarray(dataStart, dataStart + compSize);
+
+      if (method === 0) {
+        out.push({ name, buffer: compSlice.slice().buffer });
+      } else if (method === 8 && typeof DecompressionStream !== 'undefined') {
+        try {
+          const ds = new DecompressionStream('deflate-raw');
+          const writer = ds.writable.getWriter();
+          writer.write(compSlice);
+          writer.close();
+          const buf = await new Response(ds.readable).arrayBuffer();
+          out.push({ name, buffer: buf });
+        } catch (_) { /* skip corrupted entry */ }
+      }
+    }
+    return out;
+  }
+
+  function extractEncapsulatedFrame(bytes, view, offset, littleEndian) {
+    let pos = offset, n = bytes.length;
+    if (pos + 8 > n) return null;
+    // Item 0: Basic Offset Table (0xFFFE, 0xE000)
+    if (view.getUint16(pos, littleEndian) === 0xFFFE && view.getUint16(pos + 2, littleEndian) === 0xE000) {
+      const botLen = view.getUint32(pos + 4, littleEndian);
+      pos += 8 + (botLen === 0xFFFFFFFF ? 0 : botLen);
+    }
+    const chunks = [];
+    let totalLen = 0;
+    while (pos + 8 <= n) {
+      const g = view.getUint16(pos, littleEndian), e = view.getUint16(pos + 2, littleEndian);
+      const len = view.getUint32(pos + 4, littleEndian);
+      pos += 8;
+      if (g === 0xFFFE && e === 0xE0DD) break;
+      if (g === 0xFFFE && e === 0xE000 && len > 0 && pos + len <= n) {
+        chunks.push(bytes.subarray(pos, pos + len));
+        totalLen += len;
+        pos += len;
+      } else break;
+    }
+    if (!chunks.length) return null;
+    if (chunks.length === 1) return chunks[0];
+    const merged = new Uint8Array(totalLen);
+    let o = 0;
+    for (const c of chunks) { merged.set(c, o); o += c.length; }
+    return merged;
+  }
+
+  function decodeDicomRLE(frame, rows, cols, bitsAllocated) {
+    if (frame.length < 64) return null;
+    const view = new DataView(frame.buffer, frame.byteOffset, frame.byteLength);
+    const numSeg = view.getUint32(0, true);
+    const numPx = rows * cols;
+    const decodePlane = (start, end) => {
+      const out = new Uint8Array(numPx);
+      let p = start, oi = 0;
+      while (p < end && oi < numPx) {
+        const b = frame[p++];
+        if (b <= 127) {
+          const cnt = b + 1;
+          for (let k = 0; k < cnt && p < end && oi < numPx; k++) out[oi++] = frame[p++];
+        } else if (b !== 128) {
+          const cnt = 257 - b;
+          const val = p < end ? frame[p++] : 0;
+          for (let k = 0; k < cnt && oi < numPx; k++) out[oi++] = val;
+        }
+      }
+      return out;
+    };
+    if (bitsAllocated === 16 && numSeg >= 2) {
+      const o0 = view.getUint32(4, true), o1 = view.getUint32(8, true);
+      const o2 = numSeg > 2 ? view.getUint32(12, true) : frame.length;
+      const hi = decodePlane(o0, o1), lo = decodePlane(o1, o2 || frame.length);
+      const res = new Uint16Array(numPx);
+      for (let i = 0; i < numPx; i++) res[i] = (hi[i] << 8) | lo[i];
+      return res;
+    }
+    if (numSeg >= 1) {
+      const o0 = view.getUint32(4, true), o1 = numSeg > 1 ? view.getUint32(8, true) : frame.length;
+      const plane = decodePlane(o0, o1 || frame.length);
+      const res = new Uint16Array(numPx);
+      for (let i = 0; i < numPx; i++) res[i] = plane[i];
+      return res;
+    }
+    return null;
+  }
+
+  // Pure-JS 8–16-bit JPEG Lossless Decoder (ITU-T T.81 SOF3, Process 14 SV1 — standard hospital CT PACS format!)
+  function decodeJpegLossless16(frame) {
+    const n = frame.length;
+    if (n < 16 || frame[0] !== 0xFF || frame[1] !== 0xD8) return null;
+    let pos = 2, precision = 16, height = 0, width = 0, numComp = 1, restartInterval = 0;
+    let predictor = 1, pointTransform = 0, huffId = 0;
+    const huffTables = {};
+
+    const buildHuff = (counts, vals) => {
+      const maxCode = new Int32Array(17), valPtr = new Int32Array(17), minCode = new Int32Array(17);
+      let code = 0, idx = 0;
+      for (let bits = 1; bits <= 16; bits++) {
+        minCode[bits] = code;
+        valPtr[bits] = idx;
+        idx += counts[bits];
+        code += counts[bits];
+        maxCode[bits] = counts[bits] ? code - 1 : -1;
+        code <<= 1;
+      }
+      return { minCode, maxCode, valPtr, vals };
+    };
+
+    let scanStart = -1;
+    while (pos + 4 <= n) {
+      while (pos < n && frame[pos] !== 0xFF) pos++;
+      while (pos < n && frame[pos] === 0xFF) pos++;
+      if (pos >= n) break;
+      const marker = frame[pos++];
+      if (marker === 0xD9 || marker === 0x01) break;
+      const segLen = (frame[pos] << 8) | frame[pos + 1];
+      const segEnd = pos + segLen;
+      if (marker === 0xC3) {
+        precision = frame[pos + 2];
+        height = (frame[pos + 3] << 8) | frame[pos + 4];
+        width = (frame[pos + 5] << 8) | frame[pos + 6];
+        numComp = frame[pos + 7];
+      } else if (marker === 0xC4) {
+        let p = pos + 2;
+        while (p < segEnd) {
+          const th = frame[p++] & 0x0F;
+          const counts = new Uint8Array(17);
+          let total = 0;
+          for (let b = 1; b <= 16; b++) { counts[b] = frame[p++]; total += counts[b]; }
+          const vals = frame.subarray(p, p + total);
+          p += total;
+          huffTables[th] = buildHuff(counts, vals);
+        }
+      } else if (marker === 0xDD) {
+        restartInterval = (frame[pos + 2] << 8) | frame[pos + 3];
+      } else if (marker === 0xDA) {
+        const ns = frame[pos + 2];
+        huffId = (frame[pos + 4] >> 4) & 0x0F;
+        predictor = frame[pos + 3 + ns * 2];
+        pointTransform = frame[pos + 5 + ns * 2] & 0x0F;
+        scanStart = segEnd;
+        break;
+      }
+      pos = segEnd;
+    }
+    if (scanStart < 0 || width <= 0 || height <= 0 || numComp !== 1) return null;
+    const ht = huffTables[huffId] || huffTables[0];
+    if (!ht) return null;
+
+    let bp = scanStart, bitBuf = 0, bitCnt = 0;
+    const fillBits = (need) => {
+      while (bitCnt < need && bp < n) {
+        let b = frame[bp++];
+        if (b === 0xFF) {
+          const nxt = bp < n ? frame[bp] : 0;
+          if (nxt === 0x00) { bp++; }
+          else if (nxt >= 0xD0 && nxt <= 0xD7) { bp++; continue; }
+          else { bp--; b = 0; }
+        }
+        bitBuf = (bitBuf << 8) | b;
+        bitCnt += 8;
+      }
+    };
+    const readBits = (k) => {
+      if (k === 0) return 0;
+      if (bitCnt < k) fillBits(k);
+      bitCnt -= k;
+      return (bitBuf >>> bitCnt) & ((1 << k) - 1);
+    };
+    const decodeSymbol = () => {
+      let code = 0;
+      for (let bits = 1; bits <= 16; bits++) {
+        if (bitCnt < 1) fillBits(1);
+        bitCnt--;
+        code = (code << 1) | ((bitBuf >>> bitCnt) & 1);
+        if (ht.maxCode[bits] >= 0 && code <= ht.maxCode[bits]) {
+          return ht.vals[ht.valPtr[bits] + (code - ht.minCode[bits])];
+        }
+      }
+      return 0;
+    };
+
+    const out = new Uint16Array(width * height);
+    const initPred = 1 << (precision - pointTransform - 1);
+    const maskOut = (1 << precision) - 1;
+    let mcuCount = 0;
+
+    for (let y = 0; y < height; y++) {
+      const rowOff = y * width;
+      for (let x = 0; x < width; x++) {
+        let restarted = false;
+        if (restartInterval > 0 && mcuCount > 0 && (mcuCount % restartInterval) === 0) {
+          bitBuf = 0; bitCnt = 0; restarted = true;
+        }
+        let px;
+        if ((x === 0 && y === 0) || restarted) px = initPred;
+        else if (y === 0) px = out[rowOff + x - 1];
+        else if (x === 0) px = out[rowOff - width];
+        else {
+          const ra = out[rowOff + x - 1], rb = out[rowOff - width + x], rc = out[rowOff - width + x - 1];
+          if (predictor === 1) px = ra;
+          else if (predictor === 2) px = rb;
+          else if (predictor === 3) px = rc;
+          else if (predictor === 4) px = ra + rb - rc;
+          else if (predictor === 5) px = ra + ((rb - rc) >> 1);
+          else if (predictor === 6) px = rb + ((ra - rc) >> 1);
+          else px = (ra + rb) >> 1;
+        }
+        const ssss = decodeSymbol();
+        let diff = 0;
+        if (ssss === 16) diff = -32768;
+        else if (ssss > 0) {
+          const v = readBits(ssss);
+          diff = v < (1 << (ssss - 1)) ? (v - ((1 << ssss) - 1)) : v;
+        }
+        out[rowOff + x] = ((px + diff) & 0xFFFF);
+        mcuCount++;
+      }
+    }
+    if (pointTransform > 0) {
+      for (let i = 0; i < out.length; i++) out[i] = (out[i] << pointTransform) & maskOut;
+    }
+    return out;
+  }
+
+  async function decodeBrowserJpeg(frame, rows, cols) {
+    if (typeof createImageBitmap === 'undefined' || typeof document === 'undefined') return null;
+    try {
+      const bmp = await createImageBitmap(new Blob([frame], { type: 'image/jpeg' }));
+      const c = document.createElement('canvas');
+      c.width = cols; c.height = rows;
+      const ctx = c.getContext('2d');
+      ctx.drawImage(bmp, 0, 0, cols, rows);
+      const rgba = ctx.getImageData(0, 0, cols, rows).data;
+      const res = new Uint16Array(rows * cols);
+      for (let i = 0; i < res.length; i++) res[i] = rgba[i * 4];
+      if (bmp.close) bmp.close();
+      return res;
+    } catch (_) { return null; }
+  }
 
   function readAscii(bytes, offset, len) {
     let end = Math.min(bytes.length, offset + len);
@@ -756,7 +1153,7 @@
     return { plane, normal: [nx, ny, nz], key };
   }
 
-  function parseDicomBuffer(buffer, fileName) {
+  async function parseDicomBufferAsync(buffer, fileName) {
     const bytes = new Uint8Array(buffer);
     const view = new DataView(buffer);
     const n = bytes.length;
@@ -848,16 +1245,38 @@
     }
 
     if (tags.rows <= 0 || tags.cols <= 0 || tags.pixelOffset < 0) return null;
-    if (tags.compressed) return { compressed: true, tsName: COMPRESSED_TS[tags.transferSyntax] || 'Compressed' };
-
     const numPx = tags.rows * tags.cols;
     const hu = new Float32Array(numPx);
     const slope = tags.rescaleSlope, intercept = tags.rescaleIntercept, off = tags.pixelOffset;
-    if (tags.bitsAllocated === 16) {
+    const bits = Math.max(8, Math.min(16, tags.bitsStored || 16));
+    const maskBits = bits < 16 ? ((1 << bits) - 1) : 0xFFFF;
+    const signBit = 1 << (bits - 1), signSub = 1 << bits;
+    let decodedCompressed = false;
+
+    if (tags.compressed) {
+      const frame = extractEncapsulatedFrame(bytes, view, off, littleEndian);
+      if (!frame) return { compressed: true, tsName: COMPRESSED_TS[tags.transferSyntax] || 'Compressed' };
+      let rawU16 = null;
+      const ts = tags.transferSyntax;
+      if (ts === '1.2.840.10008.1.2.5') rawU16 = decodeDicomRLE(frame, tags.rows, tags.cols, tags.bitsAllocated);
+      else if (ts === '1.2.840.10008.1.2.4.70' || ts === '1.2.840.10008.1.2.4.57') rawU16 = decodeJpegLossless16(frame);
+      else if (ts === '1.2.840.10008.1.2.4.50' || ts === '1.2.840.10008.1.2.4.51') rawU16 = await decodeBrowserJpeg(frame, tags.rows, tags.cols);
+
+      if (!rawU16 || rawU16.length < numPx) {
+        return { compressed: true, tsName: COMPRESSED_TS[ts] || 'Compressed' };
+      }
+      decodedCompressed = true;
+      if (tags.pixelRepresentation === 1) {
+        for (let i = 0; i < numPx; i++) {
+          let v = rawU16[i] & maskBits;
+          if (v & signBit) v -= signSub;
+          hu[i] = v * slope + intercept;
+        }
+      } else {
+        for (let i = 0; i < numPx; i++) hu[i] = (rawU16[i] & maskBits) * slope + intercept;
+      }
+    } else if (tags.bitsAllocated === 16) {
       if (off + numPx * 2 > n) return null;
-      const bits = Math.max(8, Math.min(16, tags.bitsStored || 16));
-      const maskBits = bits < 16 ? ((1 << bits) - 1) : 0xFFFF;
-      const signBit = 1 << (bits - 1), signSub = 1 << bits;
       if (tags.pixelRepresentation === 1) {
         if (bits === 16) { for (let i = 0; i < numPx; i++) hu[i] = view.getInt16(off + i * 2, littleEndian) * slope + intercept; }
         else { for (let i = 0; i < numPx; i++) { let v = view.getUint16(off + i * 2, littleEndian) & maskBits; if (v & signBit) v -= signSub; hu[i] = v * slope + intercept; } }
@@ -873,7 +1292,7 @@
     const zPos = tags.ipp
       ? (tags.ipp[0] * orient.normal[0] + tags.ipp[1] * orient.normal[1] + tags.ipp[2] * orient.normal[2])
       : (tags.sliceLocation ?? tags.instanceNumber ?? 0);
-    return { ...tags, orient, zPos, hu };
+    return { ...tags, orient, zPos, hu, decodedCompressed };
   }
 
   function groupDicomSeries(parsedSlices) {
@@ -926,7 +1345,7 @@
     return result;
   }
 
-  function activateSeries(seriesObj, totalSeriesCount) {
+  function activateSeries(seriesObj, totalSeriesCount, extraNote = '') {
     const slices = seriesObj.slices;
     const nz = slices.length, ny = slices[0].rows, nx = slices[0].cols;
     const { dz, dy, dx } = seriesObj;
@@ -962,28 +1381,45 @@
     setVolume({ data, nz, ny, nx, dz, dy, dx, huMin, huMax, name: seriesObj.name }, isSkull);
     showStatus(
       `Đã tải <strong>${nz} lát cắt ${seriesObj.plane}</strong> (${nx}×${ny}, ${dx.toFixed(2)}×${dy.toFixed(2)}×${dz.toFixed(2)} mm)` +
+      (extraNote ? ` · ${extraNote}` : '') +
       (totalSeriesCount > 1 ? ` · Đã tách từ ${totalSeriesCount} chuỗi CT.` : '.') +
-      (isSkull ? ' Đã tự động căn trục đối xứng &amp; dựng riêng miếng vá phần khuyết!' : ' Sẵn sàng cắt bỏ phần dư &amp; xuất STL Cột sống!'),
+      (isSkull ? ' Đã tự động căn trục đối xứng &amp; dựng riêng miếng vá phần khuyết!' : ' Sẵn sàng cắt lọc / tách từng đốt sống &amp; xuất STL!'),
       'success'
     );
   }
 
   async function loadDicomFiles(fileList) {
-    const files = Array.from(fileList).filter((f) => !f.name.startsWith('.') && f.size > 132);
-    if (!files.length) return showStatus('Không tìm thấy tệp DICOM hợp lệ.', 'error');
-    showStatus(`Đang đọc &amp; phân tách Series từ ${files.length} tệp tin...`, 'info');
+    const files = Array.from(fileList).filter((f) => !f.name.startsWith('.') && f.size > 100);
+    if (!files.length) return showStatus('Không tìm thấy tệp DICOM hoặc .zip hợp lệ.', 'error');
+    showStatus(`Đang giải nén &amp; đọc dữ liệu từ ${files.length} tệp tin...`, 'info');
     await new Promise((r) => setTimeout(r, 25));
 
-    const parsed = [];
-    let compressedSyntax = null;
+    const buffers = [];
+    let zipCount = 0;
     for (const f of files) {
-      const res = parseDicomBuffer(await f.arrayBuffer(), f.name);
+      const ab = await f.arrayBuffer();
+      const b = new Uint8Array(ab);
+      const isZip = f.name.toLowerCase().endsWith('.zip') || (b.length > 4 && b[0] === 0x50 && b[1] === 0x4B && b[2] === 0x03 && b[3] === 0x04);
+      if (isZip) {
+        zipCount++;
+        const entries = await extractZipEntries(ab);
+        for (const ent of entries) buffers.push(ent);
+      } else {
+        buffers.push({ name: f.name, buffer: ab });
+      }
+    }
+
+    const parsed = [];
+    let compressedUnsupported = null, decodedCompCount = 0;
+    for (const item of buffers) {
+      const res = await parseDicomBufferAsync(item.buffer, item.name);
       if (!res) continue;
-      if (res.compressed) { compressedSyntax = res.tsName; continue; }
+      if (res.compressed) { compressedUnsupported = res.tsName; continue; }
+      if (res.decodedCompressed) decodedCompCount++;
       parsed.push(res);
     }
-    if (!parsed.length && compressedSyntax) {
-      return showStatus(`File DICOM nén <strong>${compressedSyntax}</strong> — hãy nén <code>.zip</code> gửi vào khung chat để bộ Python xử lý và vá khuyết sọ giúp bạn!`, 'warning');
+    if (!parsed.length && compressedUnsupported) {
+      return showStatus(`File DICOM nén <strong>${compressedUnsupported}</strong> (JPEG2000/JPEG-LS) — hãy dùng bản Python CLI (<code>dicom_processor.py</code> / <code>cranioplasty.py</code>) để giải nén hoàn chỉnh!`, 'warning');
     }
     const seriesList = groupDicomSeries(parsed);
     if (!seriesList.length) return showStatus('Không đủ lát cắt thuộc cùng 1 chuỗi CT (cần ≥ 2 lát).', 'error');
@@ -997,7 +1433,10 @@
       sel.appendChild(opt);
     });
     $('seriesBar').classList.toggle('hidden', seriesList.length <= 1);
-    activateSeries(seriesList[0], seriesList.length);
+    const notes = [];
+    if (zipCount > 0) notes.push(`giải nén ${zipCount} file .zip`);
+    if (decodedCompCount > 0) notes.push(`giải mã ${decodedCompCount} lát DICOM nén`);
+    activateSeries(seriesList[0], seriesList.length, notes.join(', '));
   }
   $('selectSeries').addEventListener('change', (e) => {
     const idx = Number(e.target.value);
@@ -2009,16 +2448,46 @@
           }
         }
 
+      // 6. v10 CAD Implant Finishing (Cavity Fill · Uniform Thickness + Bevel · Perfusion Holes · Fixation Tabs)
+      const skullOrigin = computeSkullCenterMm(origBone, mirroredBone, sx, sy, sz, spX, spY, spZ, zMinIdx);
+      if (opts.sym.fillCavities) {
+        fillInternalCavities3D(sPatch, pz, py, px);
+      }
+      if (opts.sym.uniformThickness) {
+        applyUniformThicknessAndBevel(sPatch, sOrig, origBone, sx, sy, sz, spX, spY, spZ, skullOrigin, Number(opts.sym.thicknessMm || 4.5), !!opts.sym.bevelRim, marginHU);
+      }
+      if (opts.sym.fixationTabs) {
+        addFixationTabs3D(sPatch, sOrig, origBone, sx, sy, sz, spX, spY, spZ, skullOrigin);
+      }
+      if (opts.sym.perfusionHoles) {
+        carvePerfusionHoles3D(sPatch, origBone, sx, sy, sz, spX, spY, spZ, skullOrigin, Number(opts.sym.holeDiamMm || 3.0), Number(opts.sym.holeSpacingMm || 16));
+      }
+
+      // Sync 2D orange overlay & full skull union with final CAD-finished sPatch
+      for (let z = 0; z < sz; z++)
+        for (let y = 0; y < sy; y++) {
+          const dRow = z * syx + y * sx, pRow = (z + 1) * pyx + (y + 1) * px + 1;
+          for (let x = 0; x < sx; x++) {
+            const pv = sPatch[pRow + x];
+            patchMask[dRow + x] = pv >= 0 ? 1 : 0;
+            if (pv > sFull[pRow + x]) sFull[pRow + x] = pv;
+          }
+        }
+
       sPatchOut = sPatch;
-      // Use gentler Taubin on the patch (keeps rim crisp & zero-gap!)
-      patchMesh = meshFromPaddedScalar(sPatch, sx, sy, sz, spX, spY, spZ, Math.max(2, opts.smoothIters - 2));
+      // Use gentler Taubin on the patch (keeps rim & perfusion holes crisp!)
+      const patchSmooth = (opts.sym.perfusionHoles || opts.sym.fixationTabs) ? Math.min(3, Math.max(1, opts.smoothIters - 3)) : Math.max(2, opts.smoothIters - 2);
+      patchMesh = meshFromPaddedScalar(sPatch, sx, sy, sz, spX, spY, spZ, patchSmooth);
       patchedFullMesh = meshFromPaddedScalar(sFull, sx, sy, sz, spX, spY, spZ, opts.smoothIters);
     }
+
+    const heatmapStats = (patchMesh && sOrig) ? computeRimFitHeatmap(patchMesh, sOrig, sx, sy, sz, spX, spY, spZ) : null;
 
     return {
       origMesh,
       patchMesh,
       patchedFullMesh,
+      heatmapStats,
       meanRimShiftMm,
       patchMaskInfo: patchMask ? { mask: patchMask, sx, sy, sz, step } : null,
       editFields: {
@@ -2028,6 +2497,451 @@
         patchBackup: sPatchOut ? new Float32Array(sPatchOut) : null,
         sx, sy, sz, spX, spY, spZ, step,
       },
+    };
+  }
+
+  // ---- v10 CAD Implant Finishing Helpers ----
+  function computeSkullCenterMm(origBone, mirBone, sx, sy, sz, spX, spY, spZ, zMinIdx) {
+    let sumX = 0, sumY = 0, sumZ = 0, cnt = 0;
+    const syx = sy * sx;
+    for (let z = zMinIdx; z < sz; z++)
+      for (let y = 0; y < sy; y++) {
+        const row = z * syx + y * sx;
+        for (let x = 0; x < sx; x++) {
+          if (origBone[row + x] || (mirBone && mirBone[row + x])) {
+            sumX += x * spX; sumY += y * spY; sumZ += z * spZ; cnt++;
+          }
+        }
+      }
+    if (cnt < 20) return [(sx - 1) * 0.5 * spX, (sy - 1) * 0.5 * spY, (sz - 1) * 0.5 * spZ];
+    return [sumX / cnt, sumY / cnt, Math.max(zMinIdx * spZ, (sumZ / cnt) - 5.0)];
+  }
+
+  // #1A: Flood-fill exterior air to fill enclosed frontal/mastoid sinus cavities inside the implant solid!
+  function fillInternalCavities3D(sPatch, pz, py, px) {
+    const pyx = py * px, total = pz * pyx;
+    const ext = new Uint8Array(total);
+    const q = new Int32Array(total);
+    let head = 0, tail = 0;
+    // Seed border shell (known outside air)
+    for (let z = 0; z < pz; z++)
+      for (let y = 0; y < py; y++)
+        for (let x = 0; x < px; x++) {
+          if (z === 0 || z === pz - 1 || y === 0 || y === py - 1 || x === 0 || x === px - 1) {
+            const i = z * pyx + y * px + x;
+            if (sPatch[i] < 0 && !ext[i]) { ext[i] = 1; q[tail++] = i; }
+          }
+        }
+    while (head < tail) {
+      const cur = q[head++];
+      const z = (cur / pyx) | 0, rem = cur - z * pyx, y = (rem / px) | 0, x = rem - y * px;
+      if (x > 0) { const nb = cur - 1; if (sPatch[nb] < 0 && !ext[nb]) { ext[nb] = 1; q[tail++] = nb; } }
+      if (x + 1 < px) { const nb = cur + 1; if (sPatch[nb] < 0 && !ext[nb]) { ext[nb] = 1; q[tail++] = nb; } }
+      if (y > 0) { const nb = cur - px; if (sPatch[nb] < 0 && !ext[nb]) { ext[nb] = 1; q[tail++] = nb; } }
+      if (y + 1 < py) { const nb = cur + px; if (sPatch[nb] < 0 && !ext[nb]) { ext[nb] = 1; q[tail++] = nb; } }
+      if (z > 0) { const nb = cur - pyx; if (sPatch[nb] < 0 && !ext[nb]) { ext[nb] = 1; q[tail++] = nb; } }
+      if (z + 1 < pz) { const nb = cur + pyx; if (sPatch[nb] < 0 && !ext[nb]) { ext[nb] = 1; q[tail++] = nb; } }
+    }
+    let filled = 0;
+    for (let i = 0; i < total; i++) {
+      if (sPatch[i] < 0 && !ext[i]) { sPatch[i] = 220.0; filled++; }
+    }
+    return filled;
+  }
+
+  // #1B: Uniform Shell Thickness (inward from outer cranial surface) + Optional Smooth Beveled Rim
+  function applyUniformThicknessAndBevel(sPatch, sOrig, origBone, sx, sy, sz, spX, spY, spZ, origin, thicknessMm, bevelRim, marginHU) {
+    const px = sx + 2, py = sy + 2, pyx = py * px;
+    const [ox, oy, oz] = origin;
+    const nPhi = 128, nTheta = 64, inv2Pi = nPhi / (2 * Math.PI), invPi = nTheta / Math.PI;
+    const rOuter = new Float32Array(nTheta * nPhi); rOuter.fill(-1);
+    const hasAngle = new Uint8Array(nTheta * nPhi);
+
+    // 1. Sample outer cortical radius of the patch over spherical angles
+    let minZ = sz, maxZ = 0, minY = sy, maxY = 0, minX = sx, maxX = 0;
+    for (let z = 0; z < sz; z++) {
+      const pzMm = z * spZ - oz;
+      for (let y = 0; y < sy; y++) {
+        const pyMm = y * spY - oy, pRow = (z + 1) * pyx + (y + 1) * px + 1;
+        for (let x = 0; x < sx; x++) {
+          if (sPatch[pRow + x] < 0) continue;
+          if (x < minX) minX = x; if (x > maxX) maxX = x;
+          if (y < minY) minY = y; if (y > maxY) maxY = y;
+          if (z < minZ) minZ = z; if (z > maxZ) maxZ = z;
+          const pxMm = x * spX - ox;
+          const r = Math.hypot(pxMm, pyMm, pzMm);
+          if (r <= 12) continue;
+          const ip = Math.max(0, Math.min(nPhi - 1, Math.floor((Math.atan2(pyMm, pxMm) + Math.PI) * inv2Pi)));
+          const it = Math.max(0, Math.min(nTheta - 1, Math.floor((Math.asin(Math.max(-1, Math.min(1, pzMm / r))) + Math.PI * 0.5) * invPi)));
+          const bi = it * nPhi + ip;
+          hasAngle[bi] = 1;
+          if (r > rOuter[bi]) rOuter[bi] = r;
+        }
+      }
+    }
+    if (minX > maxX) return;
+
+    // 2. Smooth rOuter map across valid angular bins so the inner wall is silky smooth
+    const rTmp = new Float32Array(rOuter);
+    for (let pass = 0; pass < 4; pass++) {
+      rTmp.set(rOuter);
+      for (let t = 1; t < nTheta - 1; t++)
+        for (let p = 0; p < nPhi; p++) {
+          const bi = t * nPhi + p;
+          if (!hasAngle[bi]) continue;
+          let sum = rTmp[bi] * 2, w = 2;
+          const nbs = [bi - 1 + (p === 0 ? nPhi : 0), bi + 1 - (p === nPhi - 1 ? nPhi : 0), bi - nPhi, bi + nPhi];
+          for (const nb of nbs) if (hasAngle[nb]) { sum += rTmp[nb]; w++; }
+          rOuter[bi] = sum / w;
+        }
+    }
+
+    // 3. Reconstruct uniform-thickness shell inside patch bounding box (preserving lateral angular footprint!)
+    const pad = Math.ceil((thicknessMm + 3) / Math.min(spX, spY, spZ));
+    const x0 = Math.max(0, minX - pad), x1 = Math.min(sx - 1, maxX + pad);
+    const y0 = Math.max(0, minY - pad), y1 = Math.min(sy - 1, maxY + pad);
+    const z0 = Math.max(0, minZ - pad), z1 = Math.min(sz - 1, maxZ + pad);
+
+    for (let z = z0; z <= z1; z++) {
+      const pzMm = z * spZ - oz;
+      for (let y = y0; y <= y1; y++) {
+        const pyMm = y * spY - oy, pRow = (z + 1) * pyx + (y + 1) * px + 1;
+        for (let x = x0; x <= x1; x++) {
+          const pxMm = x * spX - ox;
+          const r = Math.hypot(pxMm, pyMm, pzMm);
+          if (r <= 12) continue;
+          const phi = Math.atan2(pyMm, pxMm), theta = Math.asin(Math.max(-1, Math.min(1, pzMm / r)));
+          const ip = Math.max(0, Math.min(nPhi - 1, Math.floor((phi + Math.PI) * inv2Pi)));
+          const it = Math.max(0, Math.min(nTheta - 1, Math.floor((theta + Math.PI * 0.5) * invPi)));
+          const bi = it * nPhi + ip;
+          if (!hasAngle[bi]) continue;
+          const rOut = rOuter[bi];
+          const pi = pRow + x;
+          // Bevel near native bone rim: slightly taper inner edge where sOrig is close to 0
+          let effThick = thicknessMm;
+          if (bevelRim && sOrig[pi] > -220) {
+            const rimFactor = Math.max(0, Math.min(1, (sOrig[pi] + 220) / 220));
+            effThick = thicknessMm * (1 - 0.30 * rimFactor);
+          }
+          const dOut = rOut - r;
+          const dIn = r - (rOut - effThick);
+          const shellVal = Math.max(-400, Math.min(400, Math.min(dOut, dIn) * 190.0));
+          sPatch[pi] = Math.min(shellVal, -sOrig[pi] + marginHU);
+        }
+      }
+    }
+  }
+
+  // #2A: Carve evenly spaced radial Perfusion Holes safely inside implant interior (zero rim compromise!)
+  function carvePerfusionHoles3D(sPatch, origBone, sx, sy, sz, spX, spY, spZ, origin, holeDiamMm, spacingMm) {
+    const px = sx + 2, py = sy + 2, pyx = py * px, syx = sy * sx;
+    const [ox, oy, oz] = origin;
+
+    // 1. Patch centroid & outward unit normal
+    let cx = 0, cy = 0, cz = 0, cnt = 0;
+    for (let z = 0; z < sz; z++)
+      for (let y = 0; y < sy; y++) {
+        const pRow = (z + 1) * pyx + (y + 1) * px + 1;
+        for (let x = 0; x < sx; x++) {
+          if (sPatch[pRow + x] >= 0) { cx += x * spX; cy += y * spY; cz += z * spZ; cnt++; }
+        }
+      }
+    if (cnt < 60) return 0;
+    cx /= cnt; cy /= cnt; cz /= cnt;
+
+    let nx = cx - ox, ny = cy - oy, nz = cz - oz;
+    const nLen = Math.hypot(nx, ny, nz) || 1;
+    nx /= nLen; ny /= nLen; nz /= nLen;
+
+    // Orthonormal tangent basis (u, v) on patch plane
+    const upX = Math.abs(nz) < 0.85 ? 0 : 1, upY = 0, upZ = Math.abs(nz) < 0.85 ? 1 : 0;
+    let ux = upY * nz - upZ * ny, uy = upZ * nx - upX * nz, uz = upX * ny - upY * nx;
+    const uLen = Math.hypot(ux, uy, uz) || 1; ux /= uLen; uy /= uLen; uz /= uLen;
+    const vx = ny * uz - nz * uy, vy = nz * ux - nx * uz, vz = nx * uy - ny * ux;
+
+    // Build safe distance-from-origBone check (keep >= 6.5 mm margin from bone rim!)
+    const rimMarginMm = Math.max(6.5, holeDiamMm * 1.6);
+    const rimRadV = Math.ceil(rimMarginMm / Math.max(0.5, Math.min(spX, spY, spZ)));
+    const isNearOrigBone = (hx, hy, hz) => {
+      const ix = Math.round(hx / spX), iy = Math.round(hy / spY), iz = Math.round(hz / spZ);
+      const r2 = rimMarginMm * rimMarginMm;
+      for (let dz = -rimRadV; dz <= rimRadV; dz++) {
+        const zz = iz + dz; if (zz < 0 || zz >= sz) continue;
+        const dzz = dz * spZ;
+        for (let dy = -rimRadV; dy <= rimRadV; dy++) {
+          const yy = iy + dy; if (yy < 0 || yy >= sy) continue;
+          const dyy = dy * spY;
+          const row = zz * syx + yy * sx;
+          for (let dx = -rimRadV; dx <= rimRadV; dx++) {
+            const xx = ix + dx; if (xx < 0 || xx >= sx) continue;
+            if (!origBone[row + xx]) continue;
+            const dxx = dx * spX;
+            if (dxx * dxx + dyy * dyy + dzz * dzz <= r2) return true;
+          }
+        }
+      }
+      return false;
+    };
+
+    const holeR = holeDiamMm * 0.5, holeR2 = holeR * holeR;
+    const holes = [];
+    for (let iu = -4; iu <= 4; iu++) {
+      for (let iv = -4; iv <= 4; iv++) {
+        // Staggered hex-like grid for strength + aesthetics
+        const uOff = (iu + (iv & 1 ? 0.5 : 0)) * spacingMm;
+        const vOff = iv * spacingMm * 0.88;
+        const px0 = cx + uOff * ux + vOff * vx;
+        const py0 = cy + uOff * uy + vOff * vy;
+        const pz0 = cz + uOff * uz + vOff * vz;
+        let rx = px0 - ox, ry = py0 - oy, rz = pz0 - oz;
+        const rLen = Math.hypot(rx, ry, rz) || 1;
+        rx /= rLen; ry /= rLen; rz /= rLen;
+
+        // Ray-march outward from origin to locate patch center along this radial ray
+        let rHitSum = 0, rHitCnt = 0;
+        for (let dist = Math.max(15, nLen - 25); dist <= nLen + 30; dist += 1.0) {
+          const ix = Math.round((ox + rx * dist) / spX);
+          const iy = Math.round((oy + ry * dist) / spY);
+          const iz = Math.round((oz + rz * dist) / spZ);
+          if (ix < 0 || ix >= sx || iy < 0 || iy >= sy || iz < 0 || iz >= sz) continue;
+          if (sPatch[(iz + 1) * pyx + (iy + 1) * px + (ix + 1)] >= 0) { rHitSum += dist; rHitCnt++; }
+        }
+        if (rHitCnt < 2) continue;
+        const rMid = rHitSum / rHitCnt;
+        const hx = ox + rx * rMid, hy = oy + ry * rMid, hz = oz + rz * rMid;
+        if (isNearOrigBone(hx, hy, hz)) continue;
+        holes.push({ hx, hy, hz, rx, ry, rz });
+      }
+    }
+
+    // Carve smooth radial cylinders through sPatch
+    const carveBoxR = holeR + 9.0;
+    for (const h of holes) {
+      const x0 = Math.max(0, Math.floor((h.hx - carveBoxR) / spX)), x1 = Math.min(sx - 1, Math.ceil((h.hx + carveBoxR) / spX));
+      const y0 = Math.max(0, Math.floor((h.hy - carveBoxR) / spY)), y1 = Math.min(sy - 1, Math.ceil((h.hy + carveBoxR) / spY));
+      const z0 = Math.max(0, Math.floor((h.hz - carveBoxR) / spZ)), z1 = Math.min(sz - 1, Math.ceil((h.hz + carveBoxR) / spZ));
+      for (let z = z0; z <= z1; z++) {
+        const dz = z * spZ - h.hz;
+        for (let y = y0; y <= y1; y++) {
+          const dy = y * spY - h.hy, pRow = (z + 1) * pyx + (y + 1) * px + 1;
+          for (let x = x0; x <= x1; x++) {
+            const dx = x * spX - h.hx;
+            const along = dx * h.rx + dy * h.ry + dz * h.rz;
+            if (Math.abs(along) > 10.0) continue;
+            const perp2 = (dx * dx + dy * dy + dz * dz) - along * along;
+            if (perp2 < (holeR + 1.5) * (holeR + 1.5)) {
+              const distFromWall = Math.sqrt(Math.max(0, perp2)) - holeR;
+              const holeField = distFromWall * 220.0; // negative inside hole, positive outside
+              if (holeField < sPatch[pRow + x]) sPatch[pRow + x] = holeField;
+            }
+          }
+        }
+      }
+    }
+    return holes.length;
+  }
+
+  // #2B: Add 4 low-profile cortical Fixation Tabs with screw pilot holes around the patch rim
+  function addFixationTabs3D(sPatch, sOrig, origBone, sx, sy, sz, spX, spY, spZ, origin) {
+    const px = sx + 2, py = sy + 2, pyx = py * px, syx = sy * sx;
+    const [ox, oy, oz] = origin;
+
+    // 1. Find patch centroid & tangent basis
+    let cx = 0, cy = 0, cz = 0, cnt = 0;
+    for (let z = 0; z < sz; z++)
+      for (let y = 0; y < sy; y++) {
+        const pRow = (z + 1) * pyx + (y + 1) * px + 1;
+        for (let x = 0; x < sx; x++) if (sPatch[pRow + x] >= 0) { cx += x * spX; cy += y * spY; cz += z * spZ; cnt++; }
+      }
+    if (cnt < 60) return 0;
+    cx /= cnt; cy /= cnt; cz /= cnt;
+
+    let nx = cx - ox, ny = cy - oy, nz = cz - oz;
+    const nLen = Math.hypot(nx, ny, nz) || 1; nx /= nLen; ny /= nLen; nz /= nLen;
+    const upX = Math.abs(nz) < 0.85 ? 0 : 1, upY = 0, upZ = Math.abs(nz) < 0.85 ? 1 : 0;
+    let ux = upY * nz - upZ * ny, uy = upZ * nx - upX * nz, uz = upX * ny - upY * nx;
+    const uLen = Math.hypot(ux, uy, uz) || 1; ux /= uLen; uy /= uLen; uz /= uLen;
+    const vx = ny * uz - nz * uy, vy = nz * ux - nx * uz, vz = nx * uy - ny * ux;
+
+    // 2. Collect rim voxels (patch voxels near origBone) and pick 4 evenly spaced angular tabs
+    const sectorBest = [null, null, null, null];
+    for (let z = 1; z < sz - 1; z++)
+      for (let y = 1; y < sy - 1; y++) {
+        const pRow = (z + 1) * pyx + (y + 1) * px + 1, row = z * syx + y * sx;
+        for (let x = 1; x < sx - 1; x++) {
+          if (sPatch[pRow + x] < 0) continue;
+          const adjOrig = origBone[row + x - 1] || origBone[row + x + 1] || origBone[row + x - sx] || origBone[row + x + sx] || origBone[row + x - syx] || origBone[row + x + syx];
+          if (!adjOrig) continue;
+          const wx = x * spX, wy = y * spY, wz = z * spZ;
+          const r = Math.hypot(wx - ox, wy - oy, wz - oz);
+          const du = (wx - cx) * ux + (wy - cy) * uy + (wz - cz) * uz;
+          const dv = (wx - cx) * vx + (wy - cy) * vy + (wz - cz) * vz;
+          const ang = Math.atan2(dv, du); // -PI..PI
+          const sec = Math.floor(((ang + Math.PI) / (2 * Math.PI)) * 4) % 4;
+          const targetAng = -Math.PI + (sec + 0.5) * (Math.PI * 0.5);
+          const angErr = Math.abs(ang - targetAng);
+          // Prefer outer cortical rim point closest to sector bisector
+          const score = r - angErr * 20;
+          if (!sectorBest[sec] || score > sectorBest[sec].score) {
+            sectorBest[sec] = { wx, wy, wz, r, du, dv, score };
+          }
+        }
+      }
+
+    let tabsAdded = 0;
+    for (const tb of sectorBest) {
+      if (!tb) continue;
+      tabsAdded++;
+      // Outward radial normal & outward tangent direction (from patch center onto native skull bone!)
+      let rnx = tb.wx - ox, rny = tb.wy - oy, rnz = tb.wz - oz;
+      const rl = Math.hypot(rnx, rny, rnz) || 1; rnx /= rl; rny /= rl; rnz /= rl;
+      const tdLen = Math.hypot(tb.du, tb.dv) || 1;
+      const tu = tb.du / tdLen, tv = tb.dv / tdLen;
+      let tx = tu * ux + tv * vx, ty = tu * uy + tv * vy, tz = tu * uz + tv * vz;
+      // Orthogonalize tangent against radial normal
+      const dotTN = tx * rnx + ty * rny + tz * rnz;
+      tx -= dotTN * rnx; ty -= dotTN * rny; tz -= dotTN * rnz;
+      const tl = Math.hypot(tx, ty, tz) || 1; tx /= tl; ty /= tl; tz /= tl;
+      const bx = rny * tz - rnz * ty, by = rnz * tx - rnx * tz, bz = rnx * ty - rny * tx;
+
+      // Tab sits from -2 mm (anchored into patch) to +8 mm (onto outer skull bone), thickness 2.0 mm, width 6.5 mm
+      const padMm = 12.0;
+      const x0 = Math.max(0, Math.floor((tb.wx - padMm) / spX)), x1 = Math.min(sx - 1, Math.ceil((tb.wx + padMm) / spX));
+      const y0 = Math.max(0, Math.floor((tb.wy - padMm) / spY)), y1 = Math.min(sy - 1, Math.ceil((tb.wy + padMm) / spY));
+      const z0 = Math.max(0, Math.floor((tb.wz - padMm) / spZ)), z1 = Math.min(sz - 1, Math.ceil((tb.wz + padMm) / spZ));
+
+      for (let z = z0; z <= z1; z++) {
+        const dz = z * spZ - tb.wz;
+        for (let y = y0; y <= y1; y++) {
+          const dy = y * spY - tb.wy, pRow = (z + 1) * pyx + (y + 1) * px + 1;
+          for (let x = x0; x <= x1; x++) {
+            const dx = x * spX - tb.wx;
+            const lAlong = dx * tx + dy * ty + dz * tz; // -2..+8 mm
+            const lSide = dx * bx + dy * by + dz * bz;  // -3.2..+3.2 mm
+            const lRad = dx * rnx + dy * rny + dz * rnz; // -0.6..+1.8 mm (sits flush ON outer cortex!)
+            const dLen = Math.min(lAlong + 2.2, 8.2 - lAlong);
+            const dWid = 3.2 - Math.abs(lSide);
+            const dRad = Math.min(lRad + 0.6, 1.9 - lRad);
+            let tabVal = Math.min(dLen, dWid, dRad) * 180.0;
+            // Carve 1.8 mm screw pilot hole at lAlong = +4.8 mm, lSide = 0
+            const screwD = Math.hypot(lAlong - 4.8, lSide) - 0.95;
+            if (screwD < 1.2) tabVal = Math.min(tabVal, screwD * 220.0);
+            if (tabVal > sPatch[pRow + x]) sPatch[pRow + x] = Math.min(350, tabVal);
+          }
+        }
+      }
+    }
+    return tabsAdded;
+  }
+
+  // #4: Exact 3D Rim Fit Deviation Heatmap (Felzenszwalb-Huttenlocher 3-pass exact Euclidean Distance Transform)
+  function edt1D(f, d, v, z, n, sp2) {
+    let k = 0;
+    v[0] = 0; z[0] = -1e20; z[1] = 1e20;
+    for (let q = 1; q < n; q++) {
+      let s = ((f[q] + q * q * sp2) - (f[v[k]] + v[k] * v[k] * sp2)) / (2 * (q - v[k]) * sp2);
+      while (s <= z[k]) {
+        k--;
+        s = ((f[q] + q * q * sp2) - (f[v[k]] + v[k] * v[k] * sp2)) / (2 * (q - v[k]) * sp2);
+      }
+      k++; v[k] = q; z[k] = s; z[k + 1] = 1e20;
+    }
+    k = 0;
+    for (let q = 0; q < n; q++) {
+      while (z[k + 1] < q) k++;
+      const dq = q - v[k];
+      d[q] = dq * dq * sp2 + f[v[k]];
+    }
+  }
+
+  function computeRimFitHeatmap(patchMesh, sOrig, sx, sy, sz, spX, spY, spZ) {
+    if (!patchMesh || !sOrig) return null;
+    const px = sx + 2, py = sy + 2, pyx = py * px, syx = sy * sx, total = sz * syx;
+    const INF = 1e9;
+    const dist2 = new Float32Array(total);
+    dist2.fill(INF);
+
+    // Mark native bone surface voxels as distance 0
+    for (let z = 0; z < sz; z++)
+      for (let y = 0; y < sy; y++) {
+        const pRow = (z + 1) * pyx + (y + 1) * px + 1, row = z * syx + y * sx;
+        for (let x = 0; x < sx; x++) {
+          const pi = pRow + x;
+          if (sOrig[pi] < 0) continue;
+          if (sOrig[pi - 1] < 0 || sOrig[pi + 1] < 0 || sOrig[pi - px] < 0 || sOrig[pi + px] < 0 || sOrig[pi - pyx] < 0 || sOrig[pi + pyx] < 0) {
+            dist2[row + x] = 0;
+          }
+        }
+      }
+
+    // 3-pass separable exact 3D EDT in physical mm²!
+    const maxDim = Math.max(sx, sy, sz);
+    const f = new Float32Array(maxDim), d = new Float32Array(maxDim);
+    const v = new Int32Array(maxDim), zBuf = new Float32Array(maxDim + 1);
+
+    // X pass
+    for (let z = 0; z < sz; z++)
+      for (let y = 0; y < sy; y++) {
+        const off = z * syx + y * sx;
+        for (let x = 0; x < sx; x++) f[x] = dist2[off + x];
+        edt1D(f, d, v, zBuf, sx, spX * spX);
+        for (let x = 0; x < sx; x++) dist2[off + x] = d[x];
+      }
+    // Y pass
+    for (let z = 0; z < sz; z++)
+      for (let x = 0; x < sx; x++) {
+        const zOff = z * syx + x;
+        for (let y = 0; y < sy; y++) f[y] = dist2[zOff + y * sx];
+        edt1D(f, d, v, zBuf, sy, spY * spY);
+        for (let y = 0; y < sy; y++) dist2[zOff + y * sx] = d[y];
+      }
+    // Z pass
+    for (let y = 0; y < sy; y++)
+      for (let x = 0; x < sx; x++) {
+        const xyOff = y * sx + x;
+        for (let z = 0; z < sz; z++) f[z] = dist2[z * syx + xyOff];
+        edt1D(f, d, v, zBuf, sz, spZ * spZ);
+        for (let z = 0; z < sz; z++) dist2[z * syx + xyOff] = d[z];
+      }
+
+    const verts = patchMesh.vertices, nVerts = verts.length / 3;
+    const colors = new Float32Array(nVerts * 3);
+    const invX = 1 / spX, invY = 1 / spY, invZ = 1 / spZ;
+    const voxelDiag = Math.min(spX, spY, spZ);
+    const rimBandMm = Math.max(2.6, voxelDiag * 2.1);
+    let rimSum = 0, rimCnt = 0, goodCnt = 0;
+
+    for (let i = 0; i < nVerts; i++) {
+      const k = i * 3;
+      const gx = Math.max(0, Math.min(sx - 1, Math.round(verts[k] * invX)));
+      const gy = Math.max(0, Math.min(sy - 1, Math.round(verts[k + 1] * invY)));
+      const gz = Math.max(0, Math.min(sz - 1, Math.round(verts[k + 2] * invZ)));
+      const dMm = Math.sqrt(Math.max(0, dist2[gz * syx + gy * sx + gx]));
+      // True rim contact gap (compensating discrete voxel grid spacing between adjacent bone/patch surfaces)
+      const gapMm = Math.max(0, dMm - voxelDiag * 0.85);
+
+      if (dMm <= rimBandMm) {
+        rimSum += gapMm; rimCnt++;
+        if (gapMm <= 0.65) goodCnt++;
+        if (gapMm <= 0.5) {
+          colors[k] = 0.13; colors[k + 1] = 0.82; colors[k + 2] = 0.42; // Green: Flush!
+        } else if (gapMm <= 1.3) {
+          const t = (gapMm - 0.5) / 0.8;
+          colors[k] = 0.13 + t * 0.82; colors[k + 1] = 0.82 - t * 0.06; colors[k + 2] = 0.42 - t * 0.30; // Green -> Yellow
+        } else {
+          const t = Math.min(1, (gapMm - 1.3) / 1.5);
+          colors[k] = 0.95; colors[k + 1] = 0.76 - t * 0.50; colors[k + 2] = 0.12 + t * 0.15; // Yellow -> Red
+        }
+      } else {
+        // Interior dome of implant (away from rim) -> cool clinical sky blue
+        colors[k] = 0.20; colors[k + 1] = 0.72; colors[k + 2] = 0.94;
+      }
+    }
+    patchMesh.heatColors = colors;
+    return {
+      meanRimMm: rimCnt > 0 ? rimSum / rimCnt : 0,
+      pctGood: rimCnt > 0 ? Math.round((goodCnt / rimCnt) * 100) : 100,
+      rimVerts: rimCnt,
     };
   }
 
@@ -2080,7 +2994,6 @@
     const px = sx + 2, py = sy + 2, pz = sz + 2, pyx = py * px, pTotal = pz * pyx;
     const huSpan = 400.0;
 
-    // Optional CT table & dust removal while keeping all vertebrae + ribs intact for user trimming
     let cleanGrid = grid;
     if (opts.largestOnly) {
       let bone = new Uint8Array(total);
@@ -2106,6 +3019,7 @@
       origMesh,
       patchMesh: null,
       patchedFullMesh: origMesh,
+      heatmapStats: null,
       meanRimShiftMm: 0,
       patchMaskInfo: null,
       editFields: {
@@ -2116,6 +3030,140 @@
         sx, sy, sz, spX, spY, spZ, step,
       },
     };
+  }
+
+  // #5: Automatic Spine Multi-Vertebra Segmentation (Connected Components + Intervertebral Z-Valley Splitting!)
+  const VERTEBRA_PALETTE = [
+    { hex: '#f5d08a', rgb: [0.96, 0.82, 0.54] },
+    { hex: '#38bdf8', rgb: [0.22, 0.74, 0.97] },
+    { hex: '#a78bfa', rgb: [0.65, 0.55, 0.98] },
+    { hex: '#4ade80', rgb: [0.29, 0.87, 0.50] },
+    { hex: '#fb923c', rgb: [0.98, 0.57, 0.24] },
+    { hex: '#f472b6', rgb: [0.96, 0.45, 0.71] },
+    { hex: '#2dd4bf', rgb: [0.18, 0.83, 0.75] },
+    { hex: '#facc15', rgb: [0.98, 0.80, 0.08] },
+  ];
+
+  function segmentSpineVertebrae() {
+    const ef = state.editFields;
+    if (!ef || !ef.sOrig) return [];
+    const { sOrig, sx, sy, sz, spX, spY, spZ } = ef;
+    const px = sx + 2, py = sy + 2, pz = sz + 2, pyx = py * px, pTotal = pz * pyx;
+    const labels = new Int32Array(pTotal);
+    const queue = new Int32Array(pTotal);
+    const rawComps = [];
+    let curLabel = 0;
+
+    // 1. 3D connected components on current edited Spine scalar field (sOrig >= 0)
+    for (let z = 1; z <= sz; z++)
+      for (let y = 1; y <= sy; y++) {
+        const row = z * pyx + y * px;
+        for (let x = 1; x <= sx; x++) {
+          const pi = row + x;
+          if (sOrig[pi] < 0 || labels[pi]) continue;
+          curLabel++;
+          let head = 0, tail = 0, minZ = sz, maxZ = 0, zSum = 0;
+          queue[tail++] = pi; labels[pi] = curLabel;
+          while (head < tail) {
+            const cur = queue[head++];
+            const cz = (cur / pyx) | 0, rem = cur - cz * pyx, cy = (rem / px) | 0, cx = rem - cy * px;
+            const z0 = cz - 1;
+            if (z0 < minZ) minZ = z0; if (z0 > maxZ) maxZ = z0; zSum += z0;
+            if (cx > 1) { const nb = cur - 1; if (sOrig[nb] >= 0 && !labels[nb]) { labels[nb] = curLabel; queue[tail++] = nb; } }
+            if (cx < sx) { const nb = cur + 1; if (sOrig[nb] >= 0 && !labels[nb]) { labels[nb] = curLabel; queue[tail++] = nb; } }
+            if (cy > 1) { const nb = cur - px; if (sOrig[nb] >= 0 && !labels[nb]) { labels[nb] = curLabel; queue[tail++] = nb; } }
+            if (cy < sy) { const nb = cur + px; if (sOrig[nb] >= 0 && !labels[nb]) { labels[nb] = curLabel; queue[tail++] = nb; } }
+            if (cz > 1) { const nb = cur - pyx; if (sOrig[nb] >= 0 && !labels[nb]) { labels[nb] = curLabel; queue[tail++] = nb; } }
+            if (cz < sz) { const nb = cur + pyx; if (sOrig[nb] >= 0 && !labels[nb]) { labels[nb] = curLabel; queue[tail++] = nb; } }
+          }
+          if (tail >= 35) rawComps.push({ label: curLabel, size: tail, minZ, maxZ, zCenter: zSum / tail });
+        }
+      }
+
+    // 2. For elongated multi-vertebra columns bridged via facet joints, split at intervertebral disc Z-valleys!
+    const finalMasks = [];
+    for (const comp of rawComps) {
+      const zSpanMm = (comp.maxZ - comp.minZ + 1) * spZ;
+      if (zSpanMm > 38 && comp.size > 400) {
+        const prof = new Float32Array(sz);
+        for (let z = comp.minZ; z <= comp.maxZ; z++) {
+          let area = 0;
+          for (let y = 1; y <= sy; y++) {
+            const row = (z + 1) * pyx + y * px;
+            for (let x = 1; x <= sx; x++) if (labels[row + x] === comp.label) area++;
+          }
+          prof[z] = area;
+        }
+        // Smooth 1D profile & locate disc valleys spaced >= 16 mm apart
+        const sm = new Float32Array(sz);
+        for (let z = comp.minZ; z <= comp.maxZ; z++) {
+          sm[z] = (prof[Math.max(comp.minZ, z - 1)] + prof[z] * 2 + prof[Math.min(comp.maxZ, z + 1)]) * 0.25;
+        }
+        const minGapZ = Math.max(4, Math.round(14 / spZ));
+        const valleys = [];
+        for (let z = comp.minZ + 3; z <= comp.maxZ - 3; z++) {
+          if (sm[z] <= sm[z - 1] && sm[z] <= sm[z + 1] && sm[z] < sm[z - 2] * 0.97 && sm[z] < sm[z + 2] * 0.97) {
+            if (!valleys.length || z - valleys[valleys.length - 1] >= minGapZ) valleys.push(z);
+            else if (sm[z] < sm[valleys[valleys.length - 1]]) valleys[valleys.length - 1] = z;
+          }
+        }
+        if (valleys.length >= 1) {
+          const cuts = [comp.minZ, ...valleys, comp.maxZ + 1];
+          for (let ci = 0; ci < cuts.length - 1; ci++) {
+            finalMasks.push({ srcLabel: comp.label, zLo: cuts[ci], zHi: cuts[ci + 1] - 1, zMean: (cuts[ci] + cuts[ci + 1]) * 0.5 });
+          }
+          continue;
+        }
+      }
+      finalMasks.push({ srcLabel: comp.label, zLo: comp.minZ, zHi: comp.maxZ, zMean: comp.zCenter });
+    }
+
+    // Sort superior-to-inferior (high Z to low Z)
+    finalMasks.sort((a, b) => b.zMean - a.zMean);
+
+    const segments = [];
+    let vNum = 0, fNum = 0;
+    const subField = new Float32Array(pTotal);
+
+    for (let si = 0; si < finalMasks.length; si++) {
+      const m = finalMasks[si];
+      subField.fill(-400.0);
+      let voxCnt = 0;
+      for (let z = m.zLo; z <= m.zHi; z++)
+        for (let y = 0; y < sy; y++) {
+          const pRow = (z + 1) * pyx + (y + 1) * px + 1;
+          for (let x = 0; x < sx; x++) {
+            const pi = pRow + x;
+            if (labels[pi] === m.srcLabel) {
+              subField[pi] = sOrig[pi];
+              voxCnt++;
+            } else if (sOrig[pi] < 0) {
+              const near = labels[pi - 1] === m.srcLabel || labels[pi + 1] === m.srcLabel ||
+                           labels[pi - px] === m.srcLabel || labels[pi + px] === m.srcLabel ||
+                           labels[pi - pyx] === m.srcLabel || labels[pi + pyx] === m.srcLabel;
+              if (near) subField[pi] = sOrig[pi];
+            }
+          }
+        }
+      if (voxCnt < 30) continue;
+      const mesh = meshFromPaddedScalar(subField, sx, sy, sz, spX, spY, spZ, Math.max(2, state.smoothIters - 1));
+      if (!mesh) continue;
+      const pal = VERTEBRA_PALETTE[segments.length % VERTEBRA_PALETTE.length];
+      const label = mesh.volumeCm3 >= 5.0 ? `Đốt sống #${++vNum}` : `Mảnh phụ #${++fNum}`;
+      segments.push({
+        id: `seg_${si}`,
+        label,
+        srcLabel: m.srcLabel,
+        zLo: m.zLo,
+        zHi: m.zHi,
+        colorHex: pal.hex,
+        colorRgb: pal.rgb,
+        visible: true,
+        mesh,
+        volumeCm3: mesh.volumeCm3,
+      });
+    }
+    return segments;
   }
 
   // =========================================================================
@@ -2718,6 +3766,94 @@
     return carved;
   }
 
+  const LANDMARK_NAMES = ['1. Nasion (Trán)', '2. Inion (Chẩm)', '3. Đỉnh / Basion'];
+
+  function updateLandmarkUI() {
+    const cnt = state.landmarks3D.length;
+    $('btnApplyLandmarks').disabled = cnt < 3;
+    if (cnt === 0) $('landmarkHintText').textContent = 'Mốc 1/3: Click gốc mũi / giữa trán (Nasion)';
+    else if (cnt === 1) $('landmarkHintText').textContent = 'Mốc 2/3: Click điểm giữa sau gáy (Inion)';
+    else if (cnt === 2) $('landmarkHintText').textContent = 'Mốc 3/3: Đổi lát cắt khác Z rồi click Đỉnh sọ / Basion';
+    else $('landmarkHintText').textContent = 'Đã đủ 3 mốc giải phẫu! Bấm "Khóa trục" để căn đối xứng 3D';
+  }
+
+  function applyLandmarksToSymmetry() {
+    const vol = state.volume;
+    if (!vol || state.landmarks3D.length < 3) return false;
+    const [p1, p2, p3] = state.landmarks3D;
+    const ux = p2.mmX - p1.mmX, uy = p2.mmY - p1.mmY, uz = p2.mmZ - p1.mmZ;
+    const vx = p3.mmX - p1.mmX, vy = p3.mmY - p1.mmY, vz = p3.mmZ - p1.mmZ;
+    let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+    const len = Math.hypot(nx, ny, nz);
+    if (len < 1e-3) {
+      showStatus('3 mốc giải phẫu đang thẳng hàng — hãy đặt mốc 3 ở độ cao lát cắt khác!', 'warning');
+      return false;
+    }
+    nx /= len; ny /= len; nz /= len;
+    if (nx < 0) { nx = -nx; ny = -ny; nz = -nz; }
+    if (nx < 0.45) {
+      showStatus('3 mốc đang nằm trên cùng 1 lát ngang Axial — hãy cuộn sang lát Z khác (hoặc chuyển sang Coronal/Sagittal) để đặt mốc thứ 3!', 'warning');
+      return false;
+    }
+    const rollDeg = Math.asin(Math.max(-0.99, Math.min(0.99, nz))) * 180 / Math.PI;
+    const yawDeg = Math.atan2(ny, nx) * 180 / Math.PI;
+    const cy = (vol.ny - 1) * 0.5 * vol.dy, cz = (vol.nz - 1) * 0.5 * vol.dz;
+    const cxPlane = p1.mmX + ((p1.mmY - cy) * ny + (p1.mmZ - cz) * nz) / nx;
+    const offsetX = cxPlane - (vol.nx - 1) * 0.5 * vol.dx;
+
+    state.sym.offsetX = Math.max(-35, Math.min(35, Math.round(offsetX * 2) / 2));
+    state.sym.yawDeg = Math.max(-20, Math.min(20, Math.round(yawDeg * 2) / 2));
+    state.sym.rollDeg = Math.max(-15, Math.min(15, Math.round(rollDeg * 2) / 2));
+    state.sym.dice = 0;
+    state.sym.showLine = true;
+    $('chkShowSymLine').checked = true;
+    state.mprIndices.sagittal = Math.max(0, Math.min(vol.nx - 1, Math.round((vol.nx - 1) * 0.5 + state.sym.offsetX / vol.dx)));
+    syncSymControls();
+    drawSlice();
+    rebuildAll();
+    showStatus(`Đã khóa trục đối xứng theo <strong>3 mốc giải phẫu</strong> (Offset ${state.sym.offsetX.toFixed(1)} mm · Yaw ${state.sym.yawDeg.toFixed(1)}° · Roll ${state.sym.rollDeg.toFixed(1)}°).`, 'success');
+    return true;
+  }
+
+  function voxelToHudPoint(pt, axis, vol, cRect, sRect) {
+    let col, row, w, h;
+    if (axis === 'axial') { col = pt.vx; row = pt.vy; w = vol.nx; h = vol.ny; }
+    else if (axis === 'coronal') { col = pt.vx; row = vol.nz - 1 - pt.vz; w = vol.nx; h = vol.nz; }
+    else { col = pt.vy; row = vol.nz - 1 - pt.vz; w = vol.ny; h = vol.nz; }
+    return [
+      (sRect.left - cRect.left) + ((col + 0.5) / w) * sRect.width,
+      (sRect.top - cRect.top) + ((row + 0.5) / h) * sRect.height,
+    ];
+  }
+
+  function drawBadgeText(ctx, x, y, text, bg = 'rgba(15,23,42,0.88)', fg = '#ffffff') {
+    ctx.save();
+    ctx.font = 'bold 11px ui-monospace, SFMono-Regular, Menlo, monospace';
+    const m = ctx.measureText(text);
+    const padX = 5, bw = m.width + padX * 2, bh = 17;
+    ctx.fillStyle = bg;
+    ctx.beginPath();
+    ctx.rect(x - bw * 0.5, y - bh * 0.5, bw, bh);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(56,189,248,0.6)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.fillStyle = fg;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, x, y + 0.5);
+    ctx.restore();
+  }
+
+  function computeCobbAngleDeg(a, b, c, d) {
+    const ux = b.mmX - a.mmX, uy = b.mmY - a.mmY, uz = b.mmZ - a.mmZ;
+    const vx = d.mmX - c.mmX, vy = d.mmY - c.mmY, vz = d.mmZ - c.mmZ;
+    const lu = Math.hypot(ux, uy, uz), lv = Math.hypot(vx, vy, vz);
+    if (lu < 1e-4 || lv < 1e-4) return 0;
+    const cosA = Math.min(1, Math.abs((ux * vx + uy * vy + uz * vz) / (lu * lv)));
+    return Math.acos(cosA) * 180 / Math.PI;
+  }
+
   function drawSliceHud() {
     if (state.axis === 'mpr') { drawAllMprHuds(); return; }
     const hud = $('sliceHud');
@@ -2734,12 +3870,72 @@
     const vol = state.volume;
     if (!vol || !lastSliceMeta) return;
 
-    // Draw interactive symmetry drag/rotate handles when Chỉnh trục ĐX is active in Skull mode
+    // 1. Interactive symmetry drag/rotate handles
     if (state.appMode === 'skull' && state.editTool2D === 'sym2d') {
       drawSymHandlesOnCtx(ctx, $('sliceContainer'), $('sliceCanvas'), state.axis, state.sliceIndex, false);
     }
 
-    // Brush preview circle on hover
+    // 2. 3-Point Anatomical Landmark pins (Skull mode)
+    if (state.appMode === 'skull' && state.landmarks3D.length > 0) {
+      ctx.save();
+      state.landmarks3D.forEach((lm, idx) => {
+        const [sx, sy] = voxelToHudPoint(lm, state.axis, vol, cRect, sRect);
+        const curSliceCoord = state.axis === 'axial' ? lm.vz : state.axis === 'coronal' ? lm.vy : lm.vx;
+        const onSlice = Math.abs(curSliceCoord - state.sliceIndex) <= 1;
+        ctx.globalAlpha = onSlice ? 1.0 : 0.45;
+        ctx.beginPath(); ctx.arc(sx, sy, 6, 0, Math.PI * 2);
+        ctx.fillStyle = '#22c55e'; ctx.fill();
+        ctx.lineWidth = 2; ctx.strokeStyle = '#ffffff'; ctx.stroke();
+        drawBadgeText(ctx, sx, sy - 14, `M${idx + 1}`, 'rgba(20,83,45,0.9)', '#bbf7d0');
+      });
+      ctx.restore();
+    }
+
+    // 3. 2D Ruler & Cobb Angle Measurements (shown on matching plane!)
+    const drawMeasureItem = (m, isPreview = false) => {
+      if (m.axis !== state.axis) return;
+      ctx.save();
+      ctx.strokeStyle = isPreview ? '#facc15' : '#38bdf8';
+      ctx.lineWidth = 2;
+      if (isPreview) ctx.setLineDash([4, 3]);
+      const scrPts = m.pts.map((p) => voxelToHudPoint(p, state.axis, vol, cRect, sRect));
+      if (m.type === 'dist' && scrPts.length >= 2) {
+        ctx.beginPath(); ctx.moveTo(scrPts[0][0], scrPts[0][1]); ctx.lineTo(scrPts[1][0], scrPts[1][1]); ctx.stroke();
+        for (const [px, py] of scrPts) { ctx.beginPath(); ctx.arc(px, py, 3.5, 0, Math.PI * 2); ctx.fillStyle = '#38bdf8'; ctx.fill(); }
+        drawBadgeText(ctx, (scrPts[0][0] + scrPts[1][0]) * 0.5, (scrPts[0][1] + scrPts[1][1]) * 0.5 - 12, m.label);
+      } else if (m.type === 'angle') {
+        if (scrPts.length >= 2) {
+          ctx.beginPath(); ctx.moveTo(scrPts[0][0], scrPts[0][1]); ctx.lineTo(scrPts[1][0], scrPts[1][1]); ctx.stroke();
+        }
+        if (scrPts.length >= 4) {
+          ctx.beginPath(); ctx.moveTo(scrPts[2][0], scrPts[2][1]); ctx.lineTo(scrPts[3][0], scrPts[3][1]); ctx.stroke();
+          const mx = (scrPts[0][0] + scrPts[1][0] + scrPts[2][0] + scrPts[3][0]) * 0.25;
+          const my = (scrPts[0][1] + scrPts[1][1] + scrPts[2][1] + scrPts[3][1]) * 0.25;
+          drawBadgeText(ctx, mx, my, m.label, 'rgba(30,41,59,0.92)', '#fde047');
+        }
+        for (const [px, py] of scrPts) { ctx.beginPath(); ctx.arc(px, py, 3.5, 0, Math.PI * 2); ctx.fillStyle = '#fde047'; ctx.fill(); }
+      }
+      ctx.restore();
+    };
+
+    for (const m of state.measures2D) drawMeasureItem(m, false);
+
+    // Live measurement preview rubber-band while clicking points
+    if (state.editTool2D === 'measure2d' && state.activeMeasurePts.length > 0 && hover2DClient) {
+      const hoverHit = sliceEventToVoxel({ clientX: hover2DClient[0], clientY: hover2DClient[1] });
+      if (hoverHit) {
+        const pts = [...state.activeMeasurePts, hoverHit];
+        let label = '';
+        if (state.measureMode === 'dist' && pts.length === 2) {
+          label = `${Math.hypot(pts[1].mmX - pts[0].mmX, pts[1].mmY - pts[0].mmY, pts[1].mmZ - pts[0].mmZ).toFixed(1)} mm`;
+        } else if (state.measureMode === 'angle' && pts.length === 4) {
+          label = `Góc ${computeCobbAngleDeg(pts[0], pts[1], pts[2], pts[3]).toFixed(1)}°`;
+        }
+        drawMeasureItem({ type: state.measureMode, axis: state.axis, pts, label }, true);
+      }
+    }
+
+    // 4. Brush preview circle on hover
     if (hover2DClient && (state.editTool2D === 'erase2d' || state.editTool2D === 'paint2d')) {
       const physW = state.axis === 'sagittal' ? vol.ny * vol.dy : vol.nx * vol.dx;
       const pxPerMm = sRect.width / Math.max(1, physW);
@@ -2757,7 +3953,7 @@
       ctx.restore();
     }
 
-    // Lasso polygon while dragging
+    // 5. Lasso polygon while dragging
     if (dragging2D && state.editTool2D === 'lasso2d' && lasso2DScreenPts.length >= 2) {
       ctx.save();
       ctx.beginPath();
@@ -2780,7 +3976,7 @@
   sliceCanvasEl.addEventListener('pointerdown', (e) => {
     if (e.button !== 0 || !state.volume) return;
 
-    // Direct interactive symmetry axis dragging in Single-Plane mode!
+    // A. Direct interactive symmetry axis dragging in Single-Plane mode
     if (state.appMode === 'skull' && state.editTool2D === 'sym2d') {
       const handleType = pickSymHandle($('sliceContainer'), sliceCanvasEl, state.axis, state.sliceIndex, e.clientX, e.clientY);
       if (handleType) {
@@ -2791,6 +3987,41 @@
       } else {
         showStatus('Hãy kéo trực tiếp vào <strong>đường đỏ / đường cam</strong> hoặc <strong>chấm tròn đầu trục</strong> để dịch &amp; xoay trục đối xứng.', 'info');
       }
+      return;
+    }
+
+    // B. 3-Point Anatomical Landmark Placement (Skull mode)
+    if (state.appMode === 'skull' && state.editTool2D === 'landmark2d') {
+      const hit = sliceEventToVoxel(e);
+      if (!hit) return;
+      if (state.landmarks3D.length >= 3) state.landmarks3D = [];
+      state.landmarks3D.push({ name: LANDMARK_NAMES[state.landmarks3D.length], vx: hit.vx, vy: hit.vy, vz: hit.vz, mmX: hit.mmX, mmY: hit.mmY, mmZ: hit.mmZ });
+      updateLandmarkUI();
+      drawSliceHud();
+      if (state.landmarks3D.length === 3) applyLandmarksToSymmetry();
+      return;
+    }
+
+    // C. 2D Ruler (mm) & Cobb/Angle (°) Measurement (Both Skull & Spine)
+    if (state.editTool2D === 'measure2d') {
+      const hit = sliceEventToVoxel(e);
+      if (!hit) return;
+      state.activeMeasurePts.push({ vx: hit.vx, vy: hit.vy, vz: hit.vz, mmX: hit.mmX, mmY: hit.mmY, mmZ: hit.mmZ });
+      const needPts = state.measureMode === 'dist' ? 2 : 4;
+      if (state.activeMeasurePts.length >= needPts) {
+        const pts = state.activeMeasurePts.slice(0, needPts);
+        const label = state.measureMode === 'dist'
+          ? `${Math.hypot(pts[1].mmX - pts[0].mmX, pts[1].mmY - pts[0].mmY, pts[1].mmZ - pts[0].mmZ).toFixed(1)} mm`
+          : `Góc ${computeCobbAngleDeg(pts[0], pts[1], pts[2], pts[3]).toFixed(1)}°`;
+        state.measures2D.push({ type: state.measureMode, axis: state.axis, sliceIdx: state.sliceIndex, pts, label });
+        state.activeMeasurePts = [];
+        showStatus(`Kết quả đo trên lát ${state.axis}: <strong>${label}</strong>.`, 'success');
+      } else {
+        $('measureHintText').textContent = state.measureMode === 'dist'
+          ? 'Click điểm thứ 2 để đo khoảng cách (mm)'
+          : `Đang chọn điểm ${state.activeMeasurePts.length + 1}/4 cho 2 đường đo góc / Cobb`;
+      }
+      drawSliceHud();
       return;
     }
 
@@ -2925,10 +4156,11 @@
   bindMprPane('sagittal', 'mprSagittalWrap', 'mprSagittalCanvas');
 
   // =========================================================================
-  // 8. DUAL-MESH MULTI-COLOR WEBGL 3D VIEWER
+  // 8. DUAL-MESH MULTI-COLOR WEBGL 3D VIEWER (+ RIM HEATMAP & SPINE SEGMENTS)
   // =========================================================================
   let gl = null, glProg = null, glHasUint32 = false;
   const glMeshes = { orig: null, patch: null, full: null };
+  let glVertebraSlots = [];
 
   function initWebGL() {
     gl = $('glCanvas').getContext('webgl', { antialias: true, alpha: false, preserveDrawingBuffer: true });
@@ -2936,19 +4168,21 @@
     glHasUint32 = !!gl.getExtension('OES_element_index_uint');
 
     const vsSrc = `
-      attribute vec3 aPos; attribute vec3 aNorm;
+      attribute vec3 aPos; attribute vec3 aNorm; attribute vec3 aColor;
       uniform mat4 uMVP; uniform mat3 uNormalMat;
-      varying vec3 vNorm;
-      void main() { vNorm = normalize(uNormalMat * aNorm); gl_Position = uMVP * vec4(aPos, 1.0); }
+      varying vec3 vNorm; varying vec3 vColor;
+      void main() { vNorm = normalize(uNormalMat * aNorm); vColor = aColor; gl_Position = uMVP * vec4(aPos, 1.0); }
     `;
     const fsSrc = `
       precision mediump float;
-      varying vec3 vNorm;
+      varying vec3 vNorm; varying vec3 vColor;
       uniform vec3 uBaseColor;
       uniform int uMode;
+      uniform int uUseVertColor;
       void main() {
         vec3 n = normalize(vNorm);
         if (!gl_FrontFacing) n = -n;
+        vec3 base = (uUseVertColor == 1) ? vColor : uBaseColor;
         vec3 l1 = normalize(vec3(0.55, 0.72, 0.85));
         vec3 l2 = normalize(vec3(-0.65, -0.3, 0.45));
         vec3 vd = vec3(0.0, 0.0, 1.0);
@@ -2957,11 +4191,11 @@
         float sp = pow(max(dot(n, normalize(l1 + vd)), 0.0), 28.0) * 0.24;
         float rim = pow(1.0 - max(dot(n, vd), 0.0), 2.4);
         if (uMode == 2) {
-          gl_FragColor = vec4(mix(uBaseColor * 0.4, uBaseColor * 1.15, rim), 0.28 + rim * 0.62);
+          gl_FragColor = vec4(mix(base * 0.4, base * 1.15, rim), 0.28 + rim * 0.62);
         } else if (uMode == 1) {
-          gl_FragColor = vec4(uBaseColor, 0.9);
+          gl_FragColor = vec4(base, 0.9);
         } else {
-          gl_FragColor = vec4(uBaseColor * (0.28 + d1 * 0.68 + d2) + vec3(sp) + uBaseColor * 0.14 * rim, 1.0);
+          gl_FragColor = vec4(base * (0.30 + d1 * 0.66 + d2) + vec3(sp) + base * 0.14 * rim, 1.0);
         }
       }
     `;
@@ -2972,23 +4206,31 @@
     gl.linkProgram(prog);
     glProg = {
       prog,
-      aPos: gl.getAttribLocation(prog, 'aPos'), aNorm: gl.getAttribLocation(prog, 'aNorm'),
+      aPos: gl.getAttribLocation(prog, 'aPos'), aNorm: gl.getAttribLocation(prog, 'aNorm'), aColor: gl.getAttribLocation(prog, 'aColor'),
       uMVP: gl.getUniformLocation(prog, 'uMVP'), uNormalMat: gl.getUniformLocation(prog, 'uNormalMat'),
-      uBaseColor: gl.getUniformLocation(prog, 'uBaseColor'), uMode: gl.getUniformLocation(prog, 'uMode'),
+      uBaseColor: gl.getUniformLocation(prog, 'uBaseColor'), uMode: gl.getUniformLocation(prog, 'uMode'), uUseVertColor: gl.getUniformLocation(prog, 'uUseVertColor'),
     };
     return true;
   }
 
-  function freeGLSlot(key) {
-    const b = glMeshes[key];
+  function deleteGLBuf(b) {
     if (!b || !gl) return;
     gl.deleteBuffer(b.pos); gl.deleteBuffer(b.norm); gl.deleteBuffer(b.idx); gl.deleteBuffer(b.wire);
+    if (b.col) gl.deleteBuffer(b.col);
+  }
+
+  function freeGLSlot(key) {
+    deleteGLBuf(glMeshes[key]);
     glMeshes[key] = null;
   }
 
-  function createGLSlot(key, mesh, frame) {
-    freeGLSlot(key);
-    if (!mesh || (!gl && !initWebGL())) return;
+  function freeVertebraGLSlots() {
+    for (const s of glVertebraSlots) deleteGLBuf(s.buf);
+    glVertebraSlots = [];
+  }
+
+  function buildGLBuf(mesh, frame) {
+    if (!mesh || (!gl && !initWebGL())) return null;
     const nVerts = mesh.vertices.length / 3, nFaces = mesh.faces.length / 3;
     const normPos = new Float32Array(nVerts * 3), normNrm = new Float32Array(nVerts * 3);
     for (let i = 0; i < nVerts; i++) {
@@ -3000,6 +4242,10 @@
     }
     const posBuf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, posBuf); gl.bufferData(gl.ARRAY_BUFFER, normPos, gl.STATIC_DRAW);
     const normBuf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, normBuf); gl.bufferData(gl.ARRAY_BUFFER, normNrm, gl.STATIC_DRAW);
+    let colBuf = null;
+    if (mesh.heatColors && mesh.heatColors.length === nVerts * 3) {
+      colBuf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, colBuf); gl.bufferData(gl.ARRAY_BUFFER, mesh.heatColors, gl.STATIC_DRAW);
+    }
 
     const useU32 = glHasUint32 && nVerts > 65535;
     const wireStride = nFaces > 40000 ? 2 : 1;
@@ -3012,7 +4258,21 @@
     const wireBuf = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, wireBuf); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, wireArr, gl.STATIC_DRAW);
     const idxBuf = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, idxBuf); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, useU32 ? mesh.faces : new Uint16Array(mesh.faces), gl.STATIC_DRAW);
 
-    glMeshes[key] = { pos: posBuf, norm: normBuf, idx: idxBuf, wire: wireBuf, idxCount: mesh.faces.length, wireCount: wi, idxType: useU32 ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT };
+    return { pos: posBuf, norm: normBuf, col: colBuf, idx: idxBuf, wire: wireBuf, idxCount: mesh.faces.length, wireCount: wi, idxType: useU32 ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT };
+  }
+
+  function createGLSlot(key, mesh, frame) {
+    freeGLSlot(key);
+    glMeshes[key] = buildGLBuf(mesh, frame);
+  }
+
+  function uploadVertebraSegmentsToGL() {
+    freeVertebraGLSlots();
+    if (!state.glFrame || !state.vertebraSegments.length) return;
+    for (const seg of state.vertebraSegments) {
+      const buf = buildGLBuf(seg.mesh, state.glFrame);
+      if (buf) glVertebraSlots.push({ seg, buf });
+    }
   }
 
   function uploadAllMeshesToGL(keepFrame = false) {
@@ -3029,6 +4289,7 @@
     createGLSlot('orig', state.origMesh, state.glFrame);
     createGLSlot('patch', state.patchMesh, state.glFrame);
     createGLSlot('full', state.patchedFullMesh, state.glFrame);
+    uploadVertebraSegmentsToGL();
   }
 
   function mat4Perspective(fov, asp, near, far) {
@@ -3062,13 +4323,22 @@
     return inv;
   }
 
-  function drawGLSlot(buf, colorRgb) {
+  function drawGLSlot(buf, colorRgb, useHeatmap = false) {
     if (!buf) return;
     gl.uniform3fv(glProg.uBaseColor, colorRgb);
     gl.bindBuffer(gl.ARRAY_BUFFER, buf.pos);
     gl.enableVertexAttribArray(glProg.aPos); gl.vertexAttribPointer(glProg.aPos, 3, gl.FLOAT, false, 0, 0);
     gl.bindBuffer(gl.ARRAY_BUFFER, buf.norm);
     gl.enableVertexAttribArray(glProg.aNorm); gl.vertexAttribPointer(glProg.aNorm, 3, gl.FLOAT, false, 0, 0);
+
+    if (useHeatmap && buf.col && glProg.aColor >= 0) {
+      gl.uniform1i(glProg.uUseVertColor, 1);
+      gl.bindBuffer(gl.ARRAY_BUFFER, buf.col);
+      gl.enableVertexAttribArray(glProg.aColor); gl.vertexAttribPointer(glProg.aColor, 3, gl.FLOAT, false, 0, 0);
+    } else {
+      gl.uniform1i(glProg.uUseVertColor, 0);
+      if (glProg.aColor >= 0) { gl.disableVertexAttribArray(glProg.aColor); gl.vertexAttrib3f(glProg.aColor, colorRgb[0], colorRgb[1], colorRgb[2]); }
+    }
 
     if (state.renderMode === 'xray') {
       gl.uniform1i(glProg.uMode, 2);
@@ -3112,16 +4382,25 @@
 
     const ivory = isLight ? [0.80, 0.76, 0.69] : [0.91, 0.87, 0.80];
     const tealImplant = isLight ? [0.06, 0.60, 0.72] : [0.15, 0.82, 0.92];
+    const useHeat = state.appMode === 'skull' && state.renderMode === 'heatmap';
+
+    // Multi-color Spine Vertebra Segmentation view!
+    if (state.appMode === 'spine' && glVertebraSlots.length > 0) {
+      for (const item of glVertebraSlots) {
+        if (item.seg.visible) drawGLSlot(item.buf, item.seg.colorRgb, false);
+      }
+      return;
+    }
 
     if (state.viewLayer === 'both') {
-      drawGLSlot(glMeshes.orig, ivory);
-      drawGLSlot(glMeshes.patch, tealImplant);
+      drawGLSlot(glMeshes.orig, ivory, false);
+      drawGLSlot(glMeshes.patch, tealImplant, useHeat);
     } else if (state.viewLayer === 'patch') {
-      drawGLSlot(glMeshes.patch, tealImplant);
+      drawGLSlot(glMeshes.patch, tealImplant, useHeat);
     } else if (state.viewLayer === 'full') {
-      drawGLSlot(glMeshes.full, ivory);
+      drawGLSlot(glMeshes.full, ivory, false);
     } else {
-      drawGLSlot(glMeshes.orig, ivory);
+      drawGLSlot(glMeshes.orig, ivory, false);
     }
   }
 
@@ -3175,6 +4454,11 @@
       if (!isSpine) $('metaPatchStats').textContent = 'Không có miếng vá';
       $('patchBoundsText').textContent = '—'; $('patchVolText').textContent = '—'; $('patchTriText').textContent = '—';
     }
+    if (!isSpine && state.heatmapStats) {
+      $('heatmapSummary').textContent = `Khít viền TB: ±${state.heatmapStats.meanRimMm.toFixed(2)} mm · ${state.heatmapStats.pctGood}% đạt chuẩn`;
+    } else if (!isSpine) {
+      $('heatmapSummary').textContent = 'Độ khít viền: —';
+    }
     const totalTris = isSpine
       ? (state.origMesh ? state.origMesh.faces.length / 3 : 0)
       : ((state.origMesh ? state.origMesh.faces.length / 3 : 0) + (state.patchMesh ? state.patchMesh.faces.length / 3 : 0));
@@ -3190,7 +4474,6 @@
 
     if (target === 'patch' && sPatch) {
       state.patchMesh = meshFromPaddedScalar(sPatch, sx, sy, sz, spX, spY, spZ, Math.max(2, state.smoothIters - 2));
-      // Update 2D CT orange overlay mask to match the edited 3D patch!
       const newMask = new Uint8Array(sz * syx);
       for (let z = 0; z < sz; z++)
         for (let y = 0; y < sy; y++) {
@@ -3200,6 +4483,11 @@
       state.patchMaskInfo = { mask: newMask, sx, sy, sz, step };
     } else if (target === 'orig' && sOrig) {
       state.origMesh = meshFromPaddedScalar(sOrig, sx, sy, sz, spX, spY, spZ, state.smoothIters);
+      if (state.appMode === 'spine' && state.vertebraSegments.length > 0) clearVertebraSplit(true);
+    }
+
+    if (state.appMode === 'skull' && state.patchMesh && sOrig) {
+      state.heatmapStats = computeRimFitHeatmap(state.patchMesh, sOrig, sx, sy, sz, spX, spY, spZ);
     }
 
     // Recompute seamless patched full skull union: max(sOrig, sPatch)
@@ -3807,10 +5095,11 @@
 
   function setEditTool2D(tool2d) {
     const isSpine = state.appMode === 'spine';
-    if (isSpine && tool2d === 'sym2d') tool2d = 'view';
+    if (isSpine && (tool2d === 'sym2d' || tool2d === 'landmark2d')) tool2d = 'view';
     state.editTool2D = tool2d;
+    state.activeMeasurePts = [];
 
-    if ((tool2d === 'erase2d' || tool2d === 'lasso2d' || tool2d === 'paint2d') && state.axis === 'mpr') {
+    if ((tool2d === 'erase2d' || tool2d === 'lasso2d' || tool2d === 'paint2d' || tool2d === 'landmark2d' || tool2d === 'measure2d') && state.axis === 'mpr') {
       state.axis = 'axial';
       state.sliceIndex = state.mprIndices.axial;
       updateAxisButtons();
@@ -3822,8 +5111,8 @@
     }
 
     document.querySelectorAll('.tool2d-btn').forEach((b) => {
-      const isSymBtn = b.dataset.tool2d === 'sym2d';
-      const extra = isSymBtn ? (isSpine ? ' skull-only hidden' : ' skull-only') : '';
+      const isSkullBtn = b.dataset.tool2d === 'sym2d' || b.dataset.tool2d === 'landmark2d';
+      const extra = isSkullBtn ? (isSpine ? ' skull-only hidden' : ' skull-only') : '';
       b.className = (b.dataset.tool2d === tool2d)
         ? `tool2d-btn${extra} px-2 py-1 rounded text-xs font-medium bg-[var(--primary)] text-[var(--primary-foreground)]`
         : `tool2d-btn${extra} px-2 py-1 rounded text-xs font-medium bg-[var(--card)] text-[var(--foreground)] border border-[var(--border)]`;
@@ -3832,6 +5121,9 @@
     $('tool2dOptionsBar').classList.toggle('hidden', !isDrawTool);
     $('brush2dWrap').classList.toggle('hidden', tool2d === 'lasso2d');
     $('sym2dOptionsBar').classList.toggle('hidden', isSpine || (tool2d !== 'sym2d' && state.axis !== 'mpr'));
+    $('landmark2dOptionsBar').classList.toggle('hidden', isSpine || tool2d !== 'landmark2d');
+    $('measure2dOptionsBar').classList.toggle('hidden', tool2d !== 'measure2d');
+    if (tool2d === 'landmark2d') updateLandmarkUI();
     sliceCanvasEl.style.cursor = tool2d === 'view' ? 'default' : tool2d === 'sym2d' ? 'move' : 'crosshair';
     drawSlice();
     drawSliceHud();
@@ -3858,6 +5150,26 @@
   $('btnRedo').addEventListener('click', doRedo);
   $('btnResetEdits').addEventListener('click', resetEdits);
 
+  // v10 Landmark & Measurement toolbar buttons
+  $('btnApplyLandmarks').addEventListener('click', applyLandmarksToSymmetry);
+  $('btnClearLandmarks').addEventListener('click', () => { state.landmarks3D = []; updateLandmarkUI(); drawSliceHud(); });
+
+  function setMeasureMode(mode) {
+    state.measureMode = mode;
+    state.activeMeasurePts = [];
+    $('btnMeasureDist').className = mode === 'dist'
+      ? 'px-2 py-0.5 rounded bg-[var(--primary)] text-[var(--primary-foreground)] font-medium'
+      : 'px-2 py-0.5 rounded bg-[var(--card)] border border-[var(--border)] text-[var(--foreground)] font-medium';
+    $('btnMeasureAngle').className = mode === 'angle'
+      ? 'px-2 py-0.5 rounded bg-[var(--primary)] text-[var(--primary-foreground)] font-medium'
+      : 'px-2 py-0.5 rounded bg-[var(--card)] border border-[var(--border)] text-[var(--foreground)] font-medium';
+    $('measureHintText').textContent = mode === 'dist' ? 'Click 2 điểm để đo mm' : 'Click 4 điểm (2 đường) để đo góc / Cobb';
+    drawSliceHud();
+  }
+  $('btnMeasureDist').addEventListener('click', () => setMeasureMode('dist'));
+  $('btnMeasureAngle').addEventListener('click', () => setMeasureMode('angle'));
+  $('btnClearMeasures').addEventListener('click', () => { state.measures2D = []; state.activeMeasurePts = []; drawSliceHud(); });
+
   window.addEventListener('keydown', (e) => {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? doRedo() : doUndo(); }
     else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') { e.preventDefault(); doRedo(); }
@@ -3882,6 +5194,21 @@
     $('mprValPitch').textContent = pitchTxt;
     $('mprValZ').textContent = zTxt;
 
+    // Sync v10 CAD Finishing controls
+    $('chkFillCavities').checked = !!state.sym.fillCavities;
+    $('chkUniformThickness').checked = !!state.sym.uniformThickness;
+    $('thicknessControlsWrap').classList.toggle('hidden', !state.sym.uniformThickness);
+    $('sliderPatchThickness').value = String(state.sym.thicknessMm || 4.5);
+    $('valPatchThickness').textContent = `${Number(state.sym.thicknessMm || 4.5).toFixed(1)} mm`;
+    $('chkBevelRim').checked = !!state.sym.bevelRim;
+    $('chkPerfusionHoles').checked = !!state.sym.perfusionHoles;
+    $('holesControlsWrap').classList.toggle('hidden', !state.sym.perfusionHoles);
+    $('sliderHoleDiam').value = String(state.sym.holeDiamMm || 3.0);
+    $('valHoleDiam').textContent = `${Number(state.sym.holeDiamMm || 3.0).toFixed(1)} mm`;
+    $('sliderHoleSpacing').value = String(state.sym.holeSpacingMm || 16);
+    $('valHoleSpacing').textContent = `${Math.round(state.sym.holeSpacingMm || 16)} mm`;
+    $('chkFixationTabs').checked = !!state.sym.fixationTabs;
+
     $('symDiceBadge').textContent = state.sym.dice > 0 ? `Đối xứng: ${(state.sym.dice * 100).toFixed(1)}%` : 'Thủ công';
     document.querySelectorAll('.side-btn').forEach((b) => {
       b.className = (b.dataset.side === state.sym.defectSide)
@@ -3890,8 +5217,202 @@
     });
   }
 
+  // #5: Spine Multi-Vertebra List UI + Individual STL Export
+  function clearVertebraSplit(silent = false) {
+    state.vertebraSegments = [];
+    freeVertebraGLSlots();
+    $('vertebraList').innerHTML = '';
+    $('vertebraList').classList.add('hidden');
+    $('btnClearVertebraSplit').classList.add('hidden');
+    if (!silent) renderGL();
+  }
+
+  function renderVertebraListUI() {
+    const listEl = $('vertebraList');
+    listEl.innerHTML = '';
+    const hasSegs = state.vertebraSegments.length > 0;
+    listEl.classList.toggle('hidden', !hasSegs);
+    $('btnClearVertebraSplit').classList.toggle('hidden', !hasSegs);
+    if (!hasSegs) return;
+
+    state.vertebraSegments.forEach((seg, idx) => {
+      const row = document.createElement('div');
+      row.className = 'flex items-center justify-between gap-1.5 px-2 py-1 rounded-md bg-[var(--content)] border border-[var(--border)] text-xs';
+      row.innerHTML = `
+        <div class="flex items-center gap-1.5 min-w-0">
+          <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${seg.colorHex}"></span>
+          <span class="font-medium truncate">${seg.label}</span>
+          <span class="text-[10px] font-mono text-[var(--muted-foreground)] shrink-0">${seg.volumeCm3.toFixed(1)}cm³</span>
+        </div>
+        <div class="flex items-center gap-1 shrink-0">
+          <button data-vact="vis" class="px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--card)] text-[10px]" title="Hiện/Ẩn">${seg.visible ? 'Hiện' : 'Ẩn'}</button>
+          <button data-vact="stl" class="px-1.5 py-0.5 rounded bg-[var(--primary)] text-[var(--primary-foreground)] text-[10px] font-semibold" title="Xuất file STL riêng đốt này">STL</button>
+          <button data-vact="del" class="px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--card)] text-[10px] hover:border-[var(--error)]" title="Xóa mảnh này">✕</button>
+        </div>
+      `;
+      row.querySelector('[data-vact="vis"]').addEventListener('click', () => {
+        seg.visible = !seg.visible;
+        renderVertebraListUI();
+        renderGL();
+      });
+      row.querySelector('[data-vact="stl"]').addEventListener('click', () => {
+        const slug = seg.label.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '') || `dot_${idx + 1}`;
+        exportBinarySTL(seg.mesh, `${slug}_${state.huMin}HU.stl`);
+      });
+      row.querySelector('[data-vact="del"]').addEventListener('click', () => {
+        state.vertebraSegments.splice(idx, 1);
+        uploadVertebraSegmentsToGL();
+        renderVertebraListUI();
+        renderGL();
+      });
+      listEl.appendChild(row);
+    });
+  }
+
+  $('btnSplitVertebrae').addEventListener('click', () => {
+    if (!state.editFields || state.appMode !== 'spine') return;
+    const segs = segmentSpineVertebrae();
+    state.vertebraSegments = segs;
+    uploadVertebraSegmentsToGL();
+    renderVertebraListUI();
+    renderGL();
+    showStatus(`Đã tự động tách thành <strong>${segs.length} đốt sống / mảnh xương riêng</strong>. Bạn có thể ẩn/xóa từng mảnh hoặc bấm <strong>STL</strong> để xuất riêng từng đốt!`, 'success');
+  });
+  $('btnClearVertebraSplit').addEventListener('click', () => clearVertebraSplit(false));
+
+  // #8: Save & Load Project Session (.ctproj.json) with sparse 2D/3D sculptural edit deltas
+  function encodeSparseFieldDelta(cur, backup) {
+    if (!cur || !backup || cur.length !== backup.length) return null;
+    const idx = [], val = [];
+    for (let i = 0; i < cur.length; i++) {
+      if (Math.abs(cur[i] - backup[i]) > 1.0) { idx.push(i); val.push(Math.round(cur[i])); }
+    }
+    return idx.length ? { len: cur.length, idx, val } : null;
+  }
+
+  function exportProjectJSON() {
+    const ef = state.editFields;
+    const payload = {
+      format: 'antigravity-dicom-stl-project',
+      version: 10,
+      savedAt: new Date().toISOString(),
+      appMode: state.appMode || 'skull',
+      volumeName: state.volume ? state.volume.name : '',
+      volumeShape: state.volume ? [state.volume.nz, state.volume.ny, state.volume.nx] : null,
+      settings: {
+        huMin: state.huMin, gaussianSigma: state.gaussianSigma, smoothIters: state.smoothIters,
+        downsample: state.downsample, largestOnly: state.largestOnly, zMedian: state.zMedian,
+        wl: state.wl, ww: state.ww, axis: state.axis, mprIndices: state.mprIndices,
+        viewLayer: state.viewLayer, renderMode: state.renderMode, cam: state.cam,
+      },
+      sym: { ...state.sym },
+      landmarks3D: state.landmarks3D,
+      measures2D: state.measures2D,
+      edits: ef ? {
+        origDelta: encodeSparseFieldDelta(ef.sOrig, ef.origBackup),
+        patchDelta: encodeSparseFieldDelta(ef.sPatch, ef.patchBackup),
+      } : null,
+    };
+    const json = JSON.stringify(payload, null, 2);
+    const blob = new Blob([json], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `du_an_${state.appMode || 'ct'}_${new Date().toISOString().slice(0, 10)}.ctproj.json`;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    const nEdited = (payload.edits?.origDelta?.idx.length || 0) + (payload.edits?.patchDelta?.idx.length || 0);
+    showStatus(`Đã lưu dự án <strong>.ctproj.json</strong> (gồm toàn bộ thông số, trục đối xứng, ${state.measures2D.length} nét đo &amp; ${nEdited.toLocaleString()} voxel đã chỉnh sửa).`, 'success');
+    return payload;
+  }
+
+  function importProjectJSON(jsonText) {
+    let data;
+    try { data = JSON.parse(jsonText); } catch (_) {
+      showStatus('File dự án JSON không hợp lệ.', 'error');
+      return false;
+    }
+    if (!data || data.format !== 'antigravity-dicom-stl-project') {
+      showStatus('File này không phải định dạng dự án DICOM → STL Studio.', 'error');
+      return false;
+    }
+    const targetMode = data.appMode === 'spine' ? 'spine' : 'skull';
+    if (state.appMode !== targetMode) enterMode(targetMode);
+    if (data.settings) {
+      state.huMin = Number(data.settings.huMin ?? state.huMin);
+      state.gaussianSigma = Number(data.settings.gaussianSigma ?? state.gaussianSigma);
+      state.smoothIters = Number(data.settings.smoothIters ?? state.smoothIters);
+      state.downsample = Number(data.settings.downsample ?? state.downsample);
+      state.largestOnly = !!data.settings.largestOnly;
+      state.zMedian = !!data.settings.zMedian;
+      state.wl = Number(data.settings.wl ?? state.wl);
+      state.ww = Number(data.settings.ww ?? state.ww);
+      if (data.settings.cam) state.cam = { ...state.cam, ...data.settings.cam };
+      if (data.settings.mprIndices) state.mprIndices = { ...state.mprIndices, ...data.settings.mprIndices };
+      if (data.settings.axis) state.axis = data.settings.axis;
+    }
+    if (data.sym) Object.assign(state.sym, data.sym);
+    state.landmarks3D = Array.isArray(data.landmarks3D) ? data.landmarks3D : [];
+    state.measures2D = Array.isArray(data.measures2D) ? data.measures2D : [];
+
+    // Sync sliders & checkboxes
+    $('sliderHuMin').value = String(state.huMin); $('valHuMin').textContent = `${state.huMin} HU`;
+    $('sliderSigma').value = String(state.gaussianSigma); $('valSigma').textContent = state.gaussianSigma.toFixed(2);
+    $('sliderSmooth').value = String(state.smoothIters); $('valSmooth').textContent = `${state.smoothIters} bước`;
+    $('selectDownsample').value = String(state.downsample);
+    $('chkLargestOnly').checked = state.largestOnly;
+    $('chkZMedian').checked = state.zMedian;
+    syncSymControls();
+    updateAxisButtons();
+    updateLandmarkUI();
+
+    // Rebuild base volume synchronously then re-apply saved sculptural voxel deltas if grid matches!
+    if (state.volume) {
+      const opts = {
+        huMin: state.huMin, downsample: state.downsample, largestOnly: state.largestOnly,
+        smoothIters: state.smoothIters, gaussianSigma: state.gaussianSigma, zMedian: state.zMedian, sym: state.sym,
+      };
+      const res = state.appMode === 'spine' ? runSpinePipeline(state.volume, opts) : runCranioplastyPipeline(state.volume, opts);
+      state.origMesh = res.origMesh; state.patchMesh = res.patchMesh; state.patchedFullMesh = res.patchedFullMesh;
+      state.heatmapStats = res.heatmapStats || null; state.patchMaskInfo = res.patchMaskInfo; state.editFields = res.editFields;
+
+      let restoredVox = 0;
+      if (data.edits && state.editFields) {
+        const od = data.edits.origDelta;
+        if (od && state.editFields.sOrig && od.len === state.editFields.sOrig.length) {
+          for (let i = 0; i < od.idx.length; i++) state.editFields.sOrig[od.idx[i]] = od.val[i];
+          restoredVox += od.idx.length;
+          commitFieldEdit('orig', 'Khôi phục dự án');
+        }
+        const pd = data.edits.patchDelta;
+        if (pd && state.editFields.sPatch && pd.len === state.editFields.sPatch.length) {
+          for (let i = 0; i < pd.idx.length; i++) state.editFields.sPatch[pd.idx[i]] = pd.val[i];
+          restoredVox += pd.idx.length;
+          commitFieldEdit('patch', 'Khôi phục dự án');
+        }
+      }
+      uploadAllMeshesToGL(false);
+      refreshMeshStatsUI('Đã mở dự án');
+      drawSlice();
+      renderGL();
+      showStatus(`Đã khôi phục dự án <strong>${data.volumeName || targetMode}</strong> (${state.measures2D.length} nét đo, ${restoredVox.toLocaleString()} voxel đã chỉnh sửa).`, 'success');
+    }
+    return true;
+  }
+
+  $('btnSaveProject').addEventListener('click', exportProjectJSON);
+  $('projectFileInput').addEventListener('change', async (e) => {
+    const f = e.target.files?.[0];
+    if (f) importProjectJSON(await f.text());
+    e.target.value = '';
+  });
+
   function setVolume(vol, runAutoSym = false) {
     state.volume = vol;
+    state.landmarks3D = [];
+    state.measures2D = [];
+    state.activeMeasurePts = [];
+    clearVertebraSplit(true);
     state.mprIndices = {
       axial: Math.floor(vol.nz * (state.appMode === 'spine' ? 0.5 : 0.65)),
       coronal: Math.floor(vol.ny * 0.5),
@@ -3942,10 +5463,12 @@
         state.origMesh = res.origMesh;
         state.patchMesh = res.patchMesh;
         state.patchedFullMesh = res.patchedFullMesh;
+        state.heatmapStats = res.heatmapStats || null;
         state.patchMaskInfo = res.patchMaskInfo;
         state.editFields = res.editFields;
         state.undoStack.length = 0; state.redoStack.length = 0;
         state.sym.meanRimShiftMm = res.meanRimShiftMm || 0;
+        clearVertebraSplit(true);
 
         updateUndoButtons();
         uploadAllMeshesToGL(false);
@@ -3980,8 +5503,8 @@
       : 'px-2 py-0.5 rounded-md font-medium text-[var(--muted-foreground)] hover:text-[var(--foreground)]';
 
     if (isSpine) {
-      $('headerModeTitle').textContent = 'CT Cột sống — Dựng 3D & Cắt lọc phần dư';
-      $('headerModeDesc').textContent = 'Tách Series CT · Bỏ bàn chụp · Xóa phần dư 2D/3D · Xuất STL Cột sống 1:1 mm';
+      $('headerModeTitle').textContent = 'CT Cột sống — Dựng 3D, Tách đốt sống & Đo góc Cobb';
+      $('headerModeDesc').textContent = 'Đọc .dcm/.zip nén · Tự tách từng đốt sống STL riêng · Đo mm/Cobb · Cắt lọc 2D/3D';
       $('btnLoadSampleLabel').textContent = 'CT mẫu (Cột sống)';
       $('btnExportOrigLabel').textContent = 'Xuất file .STL Cột sống';
       $('btnExportOrig').className = 'inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] disabled:opacity-40 disabled:cursor-not-allowed hover:opacity-90 transition-opacity';
@@ -3990,12 +5513,13 @@
       $('metricVolLabel').textContent = 'Thể tích xương';
       state.huMin = 220;
       state.viewLayer = 'orig';
+      if (state.renderMode === 'heatmap') state.renderMode = 'solid';
       setEditTargetBoth('orig');
       state.cam = { yaw: 0.65, pitch: 0.16, dist: 2.35, panX: 0, panY: 0 };
       state.axis = 'sagittal';
     } else {
-      $('headerModeTitle').textContent = 'CT Sọ — Vá khuyết đối xứng & Tách mảnh ghép';
-      $('headerModeDesc').textContent = 'Chỉnh trục ĐX 3 mặt MPR · Khớp gờ xương 360° · Điêu khắc 2D/3D · Xuất 3 file STL';
+      $('headerModeTitle').textContent = 'CT Sọ — Vá khuyết CAD, Trục 3 mặt & Bản đồ khít';
+      $('headerModeDesc').textContent = 'Trục ĐX 3 mặt · Căn 3 mốc · Độ dày đều · Lỗ thoát dịch · Tai vít · Bản đồ khít viền';
       $('btnLoadSampleLabel').textContent = 'CT mẫu (Khuyết sọ)';
       $('btnExportOrigLabel').textContent = 'STL Sọ gốc';
       $('btnExportOrig').className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-[var(--content)] text-[var(--foreground)] border border-[var(--border)] disabled:opacity-40 disabled:cursor-not-allowed hover:border-[var(--primary)] transition-colors';
@@ -4011,6 +5535,7 @@
 
     $('sliderHuMin').value = String(state.huMin);
     $('valHuMin').textContent = `${state.huMin} HU`;
+    $('heatmapLegendBar').classList.toggle('hidden', isSpine || state.renderMode !== 'heatmap');
 
     updateAxisButtons();
     document.querySelectorAll('.layer-btn').forEach((b) => {
@@ -4131,6 +5656,27 @@
   $('selectRimFit').addEventListener('change', (e) => { state.sym.rimOverlapMm = Number(e.target.value); rebuildAll(); });
   $('chkShowSymLine').addEventListener('change', (e) => { state.sym.showLine = e.target.checked; drawSlice(); });
 
+  // v10 CAD Implant Finishing event bindings
+  $('chkFillCavities').addEventListener('change', (e) => { state.sym.fillCavities = e.target.checked; rebuildAll(); });
+  $('chkUniformThickness').addEventListener('change', (e) => {
+    state.sym.uniformThickness = e.target.checked;
+    $('thicknessControlsWrap').classList.toggle('hidden', !state.sym.uniformThickness);
+    rebuildAll();
+  });
+  $('sliderPatchThickness').addEventListener('input', (e) => { state.sym.thicknessMm = Number(e.target.value); $('valPatchThickness').textContent = `${state.sym.thicknessMm.toFixed(1)} mm`; });
+  $('sliderPatchThickness').addEventListener('change', rebuildAll);
+  $('chkBevelRim').addEventListener('change', (e) => { state.sym.bevelRim = e.target.checked; rebuildAll(); });
+  $('chkPerfusionHoles').addEventListener('change', (e) => {
+    state.sym.perfusionHoles = e.target.checked;
+    $('holesControlsWrap').classList.toggle('hidden', !state.sym.perfusionHoles);
+    rebuildAll();
+  });
+  $('sliderHoleDiam').addEventListener('input', (e) => { state.sym.holeDiamMm = Number(e.target.value); $('valHoleDiam').textContent = `${state.sym.holeDiamMm.toFixed(1)} mm`; });
+  $('sliderHoleDiam').addEventListener('change', rebuildAll);
+  $('sliderHoleSpacing').addEventListener('input', (e) => { state.sym.holeSpacingMm = Number(e.target.value); $('valHoleSpacing').textContent = `${state.sym.holeSpacingMm} mm`; });
+  $('sliderHoleSpacing').addEventListener('change', rebuildAll);
+  $('chkFixationTabs').addEventListener('change', (e) => { state.sym.fixationTabs = e.target.checked; rebuildAll(); });
+
   $('sliderHuMin').addEventListener('input', (e) => { state.huMin = Number(e.target.value); $('valHuMin').textContent = `${state.huMin} HU`; drawSlice(); });
   $('sliderHuMin').addEventListener('change', rebuildAll);
   $('sliderSigma').addEventListener('input', (e) => { state.gaussianSigma = Number(e.target.value); $('valSigma').textContent = state.gaussianSigma.toFixed(2); });
@@ -4184,10 +5730,12 @@
 
   document.querySelectorAll('.mode-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
+      if (state.appMode === 'spine' && btn.dataset.mode === 'heatmap') return;
       state.renderMode = btn.dataset.mode;
       document.querySelectorAll('.mode-btn').forEach((b) => {
         b.style.borderColor = (b === btn) ? 'var(--primary)' : 'var(--border)';
       });
+      $('heatmapLegendBar').classList.toggle('hidden', state.appMode !== 'skull' || state.renderMode !== 'heatmap');
       renderGL();
     });
   });
