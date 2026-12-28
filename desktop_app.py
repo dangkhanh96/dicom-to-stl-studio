@@ -358,6 +358,10 @@ class DesktopApi:
 
 
 def main() -> None:
+    if sys.platform.startswith("win") and not os.environ.get("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"):
+        os.environ["WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"] = (
+            "--enable-gpu-rasterization --ignore-gpu-blocklist --enable-webgl --use-angle=d3d11"
+        )
     root = resource_root()
     static_dir = root / "static"
     if not (static_dir / "index.html").is_file():
