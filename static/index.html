@@ -2722,28 +2722,41 @@
       }
     }
     const tmpThick = new Float32Array(thick);
+    const invTwoSig2 = 1.0 / (2.0 * 4.5 * 4.5);
     for (let pass = 0; pass < 24; pass++) {
       tmpOut.set(rOut); tmpThick.set(thick);
       for (let it = 0; it < nTheta; it++) {
         for (let ip = 0; ip < nPhi; ip++) {
           const i = it * nPhi + ip;
           if (!valid[i]) continue;
-          let sO = 0, sT = 0, c = 0;
+          const isBridge = holeBridgeBin[i] === 1;
+          let sO = 0, sT = 0, wSum = 0;
           for (const ni of neighbors4(it, ip)) {
-            if (valid[ni]) { sO += rOut[ni]; sT += thick[ni]; c++; }
+            if (!valid[ni]) continue;
+            let w = 1.0;
+            if (!isBridge) {
+              // Edge-preserving bilateral weight: blends smooth 1-5mm rim steps flush,
+              // but BLOCKS >7.5mm anatomical cliffs (e.g. protruding lateral orbital rim / zygomatic arch)!
+              const diff = Math.abs(rOut[ni] - rOut[i]);
+              if (diff > 7.5) continue;
+              w = Math.exp(-diff * diff * invTwoSig2);
+            }
+            sO += rOut[ni] * w;
+            sT += thick[ni] * w;
+            wSum += w;
           }
-          if (c < 2) continue;
-          const avgO = sO / c, avgT = sT / c;
-          if (holeBridgeBin[i]) {
+          if (wSum < 0.25) continue;
+          const avgO = sO / wSum, avgT = sT / wSum;
+          if (isBridge) {
             tmpOut[i] = rOut[i] * 0.25 + avgO * 0.75;
             tmpThick[i] = thick[i] * 0.25 + avgT * 0.75;
           } else if (isPatchBin[i]) {
             if (rimDist[i] <= 4) {
-              // Rim transition zone: free harmonic blend flush to native bone rim (no sunken step!)
+              // Rim transition zone: flush blend to smooth native bone rim (cliff-protected!)
               tmpOut[i] = rOut[i] * 0.35 + avgO * 0.65;
               tmpThick[i] = thick[i] * 0.35 + avgT * 0.65;
             } else {
-              // Deep defect interior: smooth while gently preserving mirrored anatomical contour
+              // Deep defect interior: smooth while preserving mirrored anatomical contour
               tmpOut[i] = rOut[i] * 0.45 + avgO * 0.45 + rOut0[i] * 0.10;
               tmpThick[i] = thick[i] * 0.42 + avgT * 0.46 + thick0[i] * 0.12;
             }
@@ -2785,11 +2798,20 @@
       const t0 = Math.floor(ft), t1 = Math.min(nTheta - 1, t0 + 1), dt = ft - t0;
       const idxs = [t0 * nPhi + p0, t0 * nPhi + p1, t1 * nPhi + p0, t1 * nPhi + p1];
       const ws = [(1 - dp) * (1 - dt), dp * (1 - dt), (1 - dp) * dt, dp * dt];
+      // Find reference patch radius among the 4 corners so bone-cliff corners (e.g. orbital rim) cannot bleed in!
+      let pSum = 0, pW = 0;
+      for (let k = 0; k < 4; k++) {
+        if (isPatchBin[idxs[k]]) { pSum += arr[idxs[k]] * ws[k]; pW += ws[k]; }
+      }
+      const pRef = pW > 1e-4 ? (pSum / pW) : -1;
       let sum = 0, wTot = 0;
       for (let k = 0; k < 4; k++) {
-        if (valid[idxs[k]]) { sum += arr[idxs[k]] * ws[k]; wTot += ws[k]; }
+        const idx = idxs[k];
+        if (!valid[idx]) continue;
+        if (pRef > 0 && !isPatchBin[idx] && Math.abs(arr[idx] - pRef) > 6.5) continue;
+        sum += arr[idx] * ws[k]; wTot += ws[k];
       }
-      return wTot > 0.25 ? (sum / wTot) : -1;
+      return wTot > 0.25 ? (sum / wTot) : (pRef > 0 ? pRef : -1);
     }
 
     // 7. Write the 100% solid, hole-free curved shell SDF strictly over TRUE DEFECT rays!
