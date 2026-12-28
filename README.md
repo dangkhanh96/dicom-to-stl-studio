@@ -18,9 +18,8 @@
 - **Bản đồ màu kiểm tra độ khít viền xương (`Rim Fit Deviation Heatmap`)**:
   - Tính sai số khoảng cách 3D chính xác (3D Euclidean Distance Transform) dọc toàn bộ vành tiếp giáp giữa miếng vá và gờ xương sọ.
   - Tô màu trực quan ngay trên 3D (**Xanh lá `< 0.5 mm`**, **Vàng `0.5–1.5 mm`**, **Đỏ `> 1.5 mm`**), hiển thị trực tiếp sai số trung bình (`±mm`) và tỷ lệ `% viền khít`, tự cập nhật theo thời gian thực khi điêu khắc.
-- **Chỉnh trục đối xứng 3 mặt MPR & Căn bằng 3 mốc giải phẫu**:
-  - Kéo trực tiếp đường đỏ & tay xoay trên **Axial**, **Coronal**, **Sagittal**, hoặc lưới **`3 mặt` (MPR)** đồng thời.
-  - **Căn 3 mốc giải phẫu (`Căn 3 mốc`)**: Chấm trực tiếp 3 điểm **Nasion** (sống mũi) – **Inion** (ụ chẩm) – **Vertex/Basion** (đỉnh/nền sọ) trên ảnh CT để tính chính xác mặt phẳng đối xứng giữa sọ trong không gian 3D.
+- **Tự động căn chỉnh đối xứng 3D ngay khi nạp file CT (`Auto 3D Symmetry Alignment`)**:
+  - Ngay khi kéo thả file `.dcm` / thư mục / `.zip` ở chế độ `CT Sọ`, hệ thống tự động tìm mặt phẳng đối xứng giữa sọ trong không gian 3D (`Offset X`, `Yaw`, `Roll`), tự nhận diện bên bị khuyết và khớp bằng gờ xương 360° (`Rim-Lock`) để tạo miếng vá ngay lập tức mà không cần chỉnh trục thủ công.
 - **Tự động tách từng đốt sống & Xuất `.STL` từng đốt riêng (Chế độ CT Cột sống)**:
   - Tự động tách cột sống thành từng đốt sống riêng biệt (tô màu phân biệt trên 3D), tách riêng mảnh xương sườn/mảnh phụ (`< 5 cm³`).
   - Cho phép bật/tắt hiển thị, xóa nhanh từng mảng, hoặc bấm tải file **`.STL` riêng cho từng đốt sống**.
