@@ -518,8 +518,8 @@
             <label class="flex items-start gap-2 text-xs cursor-pointer pt-0.5">
               <input id="chkCurveFairing" type="checkbox" checked class="mt-0.5 rounded accent-[var(--primary)]" />
               <span>
-                <span class="font-semibold block text-[var(--foreground)]">Làm mượt ôm theo đường cong (C2 Curvature)</span>
-                <span class="text-[var(--muted-foreground)]">Vuốt mượt liên tục theo độ cong vòm sọ, xóa bậc thang CT mà không co rút kích thước</span>
+                <span class="font-semibold block text-[var(--foreground)]">Lấp đầy lỗ &amp; Mượt theo đường cong (C2)</span>
+                <span class="text-[var(--muted-foreground)]">Tự bịt kín mọi lỗ thủng / khe hở sao chép từ bên lành và vuốt mượt liền mạch theo độ cong vòm sọ</span>
               </span>
             </label>
 
@@ -2302,12 +2302,13 @@
     }
   }
 
-  // Rim-Locked C2 Spherical Curvature Fairing on Cranioplasty Patch Scalar Field
-  // Uses continuous sub-voxel ray-marching on (sOrig U sPatch) so exact skull thickness is preserved
-  // even on thick-slice clinical CTs (dz = 3-5 mm), then fits a glass-smooth C2 curved shell anchored to the bone rim!
-  function fairPatchAlongCurve3D(sPatch, sOrig, origBone, sx, sy, sz, spX, spY, spZ, origin, marginHU) {
-    if (!origin) return;
+  // Rim-Locked Solid Hole-Filling & C2 Spherical Curvature Fairing on Cranioplasty Patch
+  // Automatically bridges & fills ALL through-holes/notches mirrored from burr holes or defects on the healthy side,
+  // removes rough hole-edge craters, and produces a 100% solid, glass-smooth symmetric curved shell flush to the bone rim!
+  function fairPatchAlongCurve3D(sPatch, sOrig, sx, sy, sz, spX, spY, spZ, origin, marginHU, symInfo) {
+    if (!origin || !symInfo) return;
     const [ox, oy, oz] = origin;
+    const { cx, cy, cz, nxN, nyN, nzN, wantRight, aboveZCut, zCutBaseMm } = symInfo;
     const px = sx + 2, py = sy + 2, pz = sz + 2, pyx = py * px, pTotal = pz * pyx;
     const nPhi = 96, nTheta = 48, nBins = nPhi * nTheta;
     const invSpX = 1 / spX, invSpY = 1 / spY, invSpZ = 1 / spZ;
@@ -2326,16 +2327,28 @@
       return (c00 + (c01 - c00) * dy) + ((c10 + (c11 - c10) * dy) - (c00 + (c01 - c00) * dy)) * dz;
     }
 
+    function neighbors4(it, ip) {
+      const ipL = (ip + nPhi - 1) % nPhi;
+      const ipR = (ip + 1) % nPhi;
+      const ipOpp = (ip + (nPhi >> 1)) % nPhi;
+      const out = [it * nPhi + ipL, it * nPhi + ipR];
+      if (it > 0) out.push((it - 1) * nPhi + ip);
+      if (it + 1 < nTheta) out.push((it + 1) * nPhi + ip);
+      else out.push((nTheta - 1) * nPhi + ipOpp); // seamless north-pole wrap
+      return out;
+    }
+
     const rOut = new Float32Array(nBins); rOut.fill(-1);
     const rIn = new Float32Array(nBins); rIn.fill(-1);
     const valid = new Uint8Array(nBins);
     const isPatchBin = new Uint8Array(nBins);
     const isBoneBin = new Uint8Array(nBins);
 
-    // 1. Continuous sub-voxel ray-march from skullOrigin along every (phi, theta) ray
+    // 1. Continuous sub-voxel ray-march from skullOrigin along every (phi, theta) ray (including vertex pole!)
     const maxR = Math.min(145.0, Math.hypot(sx * spX, sy * spY, sz * spZ) * 0.65);
     const stepR = 0.75;
-    for (let it = 1; it < nTheta - 1; it++) {
+    let sumMidR = 0, cntMidR = 0;
+    for (let it = 0; it < nTheta; it++) {
       const theta = ((it + 0.5) / nTheta) * Math.PI - Math.PI * 0.5;
       const cosT = Math.cos(theta), sinT = Math.sin(theta);
       for (let ip = 0; ip < nPhi; ip++) {
@@ -2361,32 +2374,134 @@
           }
           prevU = vu;
         }
-        if (firstIn > 14.0 && lastOut > firstIn + 0.8) {
+        if (firstIn > 14.0 && lastOut > firstIn + 0.6) {
           rIn[bi] = firstIn;
           rOut[bi] = lastOut;
           valid[bi] = 1;
+          sumMidR += 0.5 * (firstIn + lastOut); cntMidR++;
           if (hitPatch) isPatchBin[bi] = 1;
           else if (hitBone) isBoneBin[bi] = 1;
         }
       }
     }
+    const meanSkullR = cntMidR > 10 ? (sumMidR / cntMidR) : 65.0;
 
-    // 2. Multi-pass C2 Spherical Curvature Fairing: locks bone rim anchors while smoothing all bumps/waves across the patch dome!
+    // 2. Flood-fill exterior open air from the bottom neck/base opening (it = 0 & rays strictly below zCut)
+    // Every remaining !valid bin inside the cranial dome is an ENCLOSED THROUGH-HOLE (burr hole / crater / rim notch)!
+    const exteriorAir = new Uint8Array(nBins);
+    const bfsQ = new Int32Array(nBins);
+    let qH = 0, qT = 0;
+    for (let it = 0; it < nTheta; it++) {
+      const theta = ((it + 0.5) / nTheta) * Math.PI - Math.PI * 0.5;
+      const approxZ = oz + meanSkullR * Math.sin(theta);
+      if (it > 0 && approxZ >= zCutBaseMm - 4.0) continue;
+      for (let ip = 0; ip < nPhi; ip++) {
+        const bi = it * nPhi + ip;
+        if (!valid[bi] && !exteriorAir[bi]) {
+          exteriorAir[bi] = 1;
+          bfsQ[qT++] = bi;
+        }
+      }
+    }
+    while (qH < qT) {
+      const cur = bfsQ[qH++];
+      const it = Math.floor(cur / nPhi), ip = cur - it * nPhi;
+      for (const ni of neighbors4(it, ip)) {
+        if (!valid[ni] && !exteriorAir[ni]) {
+          exteriorAir[ni] = 1;
+          bfsQ[qT++] = ni;
+        }
+      }
+    }
+
+    // 3. Identify every enclosed hole component connected to or bordering the patch (including rim notches!)
+    const visitedHole = new Uint8Array(nBins);
+    const patchHoleBin = new Uint8Array(nBins);
+    for (let i = 0; i < nBins; i++) {
+      if (valid[i] || exteriorAir[i] || visitedHole[i]) continue;
+      // Collect connected component of this enclosed hole
+      const comp = [];
+      let touchesPatch = false;
+      visitedHole[i] = 1;
+      let ch = 0;
+      bfsQ[0] = i; let ct = 1;
+      while (ch < ct) {
+        const cur = bfsQ[ch++];
+        comp.push(cur);
+        const it = Math.floor(cur / nPhi), ip = cur - it * nPhi;
+        for (const ni of neighbors4(it, ip)) {
+          if (isPatchBin[ni]) touchesPatch = true;
+          else if (!valid[ni] && !exteriorAir[ni] && !visitedHole[ni]) {
+            visitedHole[ni] = 1;
+            bfsQ[ct++] = ni;
+          }
+        }
+      }
+      if (touchesPatch) {
+        for (let k = 0; k < comp.length; k++) patchHoleBin[comp[k]] = 1;
+      }
+    }
+
+    // 4. Build holeBridgeBin = all patchHoleBin PLUS a 2-bin halo around each hole into isPatchBin
+    // This erases rough mirrored burr-hole crater rims so the filled bridge flows C2-smoothly across the hole!
+    const holeBridgeBin = new Uint8Array(patchHoleBin);
+    for (let d = 0; d < 2; d++) {
+      const prevH = new Uint8Array(holeBridgeBin);
+      for (let it = 0; it < nTheta; it++) {
+        for (let ip = 0; ip < nPhi; ip++) {
+          const i = it * nPhi + ip;
+          if (prevH[i] || !isPatchBin[i]) continue;
+          for (const ni of neighbors4(it, ip)) {
+            if (prevH[ni]) { holeBridgeBin[i] = 1; break; }
+          }
+        }
+      }
+    }
+
+    // Initialize rOut/rIn inside all holeBridgeBin by harmonic Laplace interpolation from clean surrounding curve!
+    let hasBridge = false;
+    for (let i = 0; i < nBins; i++) {
+      if (patchHoleBin[i]) {
+        valid[i] = 1;
+        isPatchBin[i] = 1;
+        rOut[i] = meanSkullR + 3.0;
+        rIn[i] = meanSkullR - 3.0;
+        hasBridge = true;
+      }
+    }
     const tmpOut = new Float32Array(rOut), tmpIn = new Float32Array(rIn);
-    for (let pass = 0; pass < 40; pass++) {
+    if (hasBridge) {
+      for (let pass = 0; pass < 160; pass++) {
+        tmpOut.set(rOut); tmpIn.set(rIn);
+        for (let it = 0; it < nTheta; it++) {
+          for (let ip = 0; ip < nPhi; ip++) {
+            const i = it * nPhi + ip;
+            if (!holeBridgeBin[i]) continue;
+            let sO = 0, sI = 0, c = 0;
+            for (const ni of neighbors4(it, ip)) {
+              if (valid[ni]) { sO += rOut[ni]; sI += rIn[ni]; c++; }
+            }
+            if (c > 0) { tmpOut[i] = sO / c; tmpIn[i] = sI / c; }
+          }
+        }
+        rOut.set(tmpOut); rIn.set(tmpIn);
+      }
+    }
+
+    // 5. Multi-pass C2 Spherical Curvature Fairing across the entire solid patch dome (anchored to bone rim!)
+    for (let pass = 0; pass < 45; pass++) {
       tmpOut.set(rOut); tmpIn.set(rIn);
-      for (let it = 1; it < nTheta - 1; it++) {
+      for (let it = 0; it < nTheta; it++) {
         for (let ip = 0; ip < nPhi; ip++) {
           const i = it * nPhi + ip;
           if (!valid[i]) continue;
-          const ipL = (ip + nPhi - 1) % nPhi, ipR = (ip + 1) % nPhi;
-          const nbs = [(it - 1) * nPhi + ip, (it + 1) * nPhi + ip, it * nPhi + ipL, it * nPhi + ipR];
           let sO = 0, sI = 0, c = 0;
-          for (const ni of nbs) { if (valid[ni]) { sO += rOut[ni]; sI += rIn[ni]; c++; } }
+          for (const ni of neighbors4(it, ip)) {
+            if (valid[ni]) { sO += rOut[ni]; sI += rIn[ni]; c++; }
+          }
           if (c < 2) continue;
           const avgO = sO / c, avgI = sI / c;
-          // Patch dome flows smoothly onto C2 curve; surrounding intact bone anchors rim height & slope!
-          const alpha = isPatchBin[i] ? 0.60 : (isBoneBin[i] ? 0.04 : 0.25);
+          const alpha = holeBridgeBin[i] ? 0.72 : (isPatchBin[i] ? 0.62 : (isBoneBin[i] ? 0.04 : 0.25));
           tmpOut[i] = rOut[i] * (1 - alpha) + avgO * alpha;
           tmpIn[i] = rIn[i] * (1 - alpha) + avgI * alpha;
         }
@@ -2394,23 +2509,21 @@
       rOut.set(tmpOut); rIn.set(tmpIn);
     }
 
-    // 3. Dilate patch angular footprint by 2 bins so outer/inner zero-crossing band is cleanly updated
+    // 6. Dilate solid patch angular footprint by 2 bins so outer/inner/rim zero-crossings are completely sealed
     const activeBin = new Uint8Array(isPatchBin);
     for (let d = 0; d < 2; d++) {
       const prevBin = new Uint8Array(activeBin);
-      for (let it = 1; it < nTheta - 1; it++) {
+      for (let it = 0; it < nTheta; it++) {
         for (let ip = 0; ip < nPhi; ip++) {
           const i = it * nPhi + ip;
           if (prevBin[i]) continue;
-          const ipL = (ip + nPhi - 1) % nPhi, ipR = (ip + 1) % nPhi;
-          if (prevBin[(it - 1) * nPhi + ip] || prevBin[(it + 1) * nPhi + ip] || prevBin[it * nPhi + ipL] || prevBin[it * nPhi + ipR]) {
-            activeBin[i] = 1;
+          for (const ni of neighbors4(it, ip)) {
+            if (prevBin[ni]) { activeBin[i] = 1; break; }
           }
         }
       }
     }
 
-    // Helper: safe bilinear lookup that only blends valid bins (never interpolates against -1!)
     function sampleSafe(arr, phi, theta) {
       let fp = ((phi + Math.PI) / (2 * Math.PI)) * nPhi - 0.5;
       fp = ((fp % nPhi) + nPhi) % nPhi;
@@ -2426,19 +2539,23 @@
       return wTot > 0.25 ? (sum / wTot) : -1;
     }
 
-    // 4. Project sPatch smoothly onto the analytic C2 curved shell while locking exact CSG bone rim!
+    // 7. Write the 100% solid, hole-free C2 curved shell SDF everywhere inside activeBin on the defect side!
+    // (Does NOT skip empty -400 voxels -> completely fills even large 30-40 mm mirrored through-holes!)
     const inv2Pi = nPhi / (2 * Math.PI), invPi = nTheta / Math.PI;
     const voxScale = 120.0;
+    const posMask = new Uint8Array(pTotal);
     for (let z = 0; z < sz; z++) {
-      const vz = z * spZ - oz;
+      const pzMm = z * spZ, vz = pzMm - oz, zm = pzMm - cz;
       for (let y = 0; y < sy; y++) {
-        const vy = y * spY - oy;
+        const pyMm = y * spY;
+        if (!aboveZCut(pyMm, pzMm)) continue;
+        const vy = pyMm - oy, ym = pyMm - cy;
         const pRow = (z + 1) * pyx + (y + 1) * px + 1;
         for (let x = 0; x < sx; x++) {
-          const pi = pRow + x;
-          const pv = sPatch[pi];
-          if (pv < -380.0) continue;
-          const vx = x * spX - ox;
+          const pxMm = x * spX;
+          const sd = (pxMm - cx) * nxN + ym * nyN + zm * nzN;
+          if (wantRight ? (sd <= 0.5) : (sd >= -0.5)) continue;
+          const vx = pxMm - ox;
           const r = Math.hypot(vx, vy, vz);
           if (r < 14.0) continue;
           const phi = Math.atan2(vy, vx);
@@ -2452,11 +2569,30 @@
           const rI = sampleSafe(rIn, phi, theta);
           if (rO <= 14 || rI <= 14 || rO <= rI + 0.8) continue;
 
+          const pi = pRow + x;
           const dCurveMm = Math.min(rO - r, r - rI);
           const curveVal = Math.max(-400.0, Math.min(400.0, dCurveMm * voxScale));
           const ov = sOrig ? sOrig[pi] : -400.0;
           const rimCutVal = -ov + (marginHU || 0);
-          sPatch[pi] = Math.min(curveVal, rimCutVal);
+          const val = Math.min(curveVal, rimCutVal);
+          sPatch[pi] = val;
+          if (val >= 0) posMask[pi] = 1;
+        }
+      }
+    }
+
+    // Keep single clean connected implant shell (removes any stray floating sliver)
+    const pKeep = keepLargestComponent3D(posMask, pz, py, px);
+    for (let z = 1; z < pz - 1; z++) {
+      for (let y = 1; y < py - 1; y++) {
+        const row = z * pyx + y * px;
+        for (let x = 1; x < px - 1; x++) {
+          const pi = row + x;
+          if (pKeep[pi]) continue;
+          if (sPatch[pi] >= 0) {
+            const near = pKeep[pi - 1] || pKeep[pi + 1] || pKeep[pi - px] || pKeep[pi + px] || pKeep[pi - pyx] || pKeep[pi + pyx];
+            sPatch[pi] = near ? Math.min(sPatch[pi], -5.0) : -400.0;
+          }
         }
       }
     }
@@ -2854,16 +2990,18 @@
           }
         }
 
-      // 6. v10 CAD Implant Finishing (Cavity Fill · Uniform Thickness + Bevel · C2 Curve Fairing · Fixation Tabs · Perfusion Holes)
+      // 6. v10 CAD Implant Finishing (Cavity Fill · Solid Hole-Bridge + C2 Curve Fairing · Uniform Thickness + Bevel · Fixation Tabs · Perfusion Holes)
       const skullOrigin = computeSkullCenterMm(origBone, mirroredBone, sx, sy, sz, spX, spY, spZ, zMinIdx);
       if (opts.sym.fillCavities) {
         fillInternalCavities3D(sPatch, pz, py, px);
       }
+      if (opts.sym.curveFairing !== false) {
+        fairPatchAlongCurve3D(sPatch, sOrig, sx, sy, sz, spX, spY, spZ, skullOrigin, marginHU, {
+          cx, cy, cz, nxN, nyN, nzN, wantRight, aboveZCut, zCutBaseMm,
+        });
+      }
       if (opts.sym.uniformThickness) {
         applyUniformThicknessAndBevel(sPatch, sOrig, origBone, sx, sy, sz, spX, spY, spZ, skullOrigin, Number(opts.sym.thicknessMm || 4.5), !!opts.sym.bevelRim, marginHU);
-      }
-      if (opts.sym.curveFairing !== false) {
-        fairPatchAlongCurve3D(sPatch, sOrig, origBone, sx, sy, sz, spX, spY, spZ, skullOrigin, marginHU);
       }
       if (opts.sym.fixationTabs) {
         addFixationTabs3D(sPatch, sOrig, origBone, sx, sy, sz, spX, spY, spZ, skullOrigin);
