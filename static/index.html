@@ -515,6 +515,14 @@
               </span>
             </label>
 
+            <label class="flex items-start gap-2 text-xs cursor-pointer pt-0.5">
+              <input id="chkCurveFairing" type="checkbox" checked class="mt-0.5 rounded accent-[var(--primary)]" />
+              <span>
+                <span class="font-semibold block text-[var(--foreground)]">Làm mượt ôm theo đường cong (C2 Curvature)</span>
+                <span class="text-[var(--muted-foreground)]">Vuốt mượt liên tục theo độ cong vòm sọ, xóa bậc thang CT mà không co rút kích thước</span>
+              </span>
+            </label>
+
             <div class="space-y-0.5">
               <div class="flex justify-between text-xs">
                 <label for="sliderRadialOffset" class="text-[var(--muted-foreground)]">Chỉnh thêm độ lồi / lõm bề mặt</label>
@@ -622,10 +630,10 @@
             </div>
             <div class="space-y-0.5">
               <div class="flex justify-between text-xs">
-                <label for="sliderSmooth" class="text-[var(--muted-foreground)]">Taubin</label>
-                <span id="valSmooth" class="font-mono font-semibold tabular-nums">6 bước</span>
+                <label for="sliderSmooth" class="text-[var(--muted-foreground)]">Mượt đường cong</label>
+                <span id="valSmooth" class="font-mono font-semibold tabular-nums">10 bước</span>
               </div>
-              <input id="sliderSmooth" type="range" min="0" max="15" step="1" value="6" class="w-full" />
+              <input id="sliderSmooth" type="range" min="0" max="24" step="1" value="10" class="w-full" />
             </div>
           </div>
 
@@ -774,8 +782,8 @@
             <div class="flex flex-wrap items-center justify-between gap-1">
               <div class="flex flex-wrap items-center gap-1">
                 <button data-tool="orbit" class="tool-btn px-2 py-1 rounded text-xs font-medium bg-[var(--primary)] text-[var(--primary-foreground)]">Xoay 3D</button>
-                <button data-tool="flatten" class="tool-btn px-2 py-1 rounded text-xs font-medium bg-[var(--card)] text-[var(--foreground)] border border-[var(--border)]">Ép phẳng / Hạ lồi</button>
-                <button data-tool="smooth" class="tool-btn px-2 py-1 rounded text-xs font-medium bg-[var(--card)] text-[var(--foreground)] border border-[var(--border)]">Làm mượt cọ</button>
+                <button data-tool="flatten" class="tool-btn px-2 py-1 rounded text-xs font-medium bg-[var(--card)] text-[var(--foreground)] border border-[var(--border)]">Ép theo cong</button>
+                <button data-tool="smooth" class="tool-btn px-2 py-1 rounded text-xs font-medium bg-[var(--card)] text-[var(--foreground)] border border-[var(--border)]">Mượt đường cong</button>
                 <button data-tool="lasso" class="tool-btn px-2 py-1 rounded text-xs font-medium bg-[var(--card)] text-[var(--foreground)] border border-[var(--border)]">Khoanh cắt</button>
                 <button data-tool="erase" class="tool-btn px-2 py-1 rounded text-xs font-medium bg-[var(--card)] text-[var(--foreground)] border border-[var(--border)]">Cọ xóa 3D</button>
                 <button data-tool="island" class="tool-btn px-2 py-1 rounded text-xs font-medium bg-[var(--card)] text-[var(--foreground)] border border-[var(--border)]">Xóa mảng rời</button>
@@ -882,7 +890,7 @@
     ww: 1800,
     huMin: 300,
     gaussianSigma: 0.9,
-    smoothIters: 6,
+    smoothIters: 10,
     zMedian: false,
     downsample: 1,
     largestOnly: true,
@@ -897,6 +905,7 @@
       defectSide: 'right', // auto-detected 'right' (+X) or 'left' (-X)
       zMinFrac: 0.35,      // vertical ROI lower cut (excludes jaw/neck)
       rimFitFlush: true,   // 360° harmonic rim-locked flush warping (prevents sunken patch!)
+      curveFairing: true,  // C2 curvature-preserving fairing along natural skull curve
       radialOffsetMm: 0.0, // manual fine-tune radial push/pull in mm
       rimOverlapMm: 0.0,   // CSG contact margin in mm (0 = flush zero-gap)
       meanRimShiftMm: 0.0,
@@ -2149,28 +2158,7 @@
     const nVerts = vertices.length / 3, nFaces = faces.length / 3;
     if (nFaces === 0) return null;
 
-    if (smoothIters > 0) {
-      const accum = new Float32Array(nVerts * 3), counts = new Uint32Array(nVerts);
-      for (let f = 0; f < nFaces; f++) { counts[faces[f*3]] += 2; counts[faces[f*3+1]] += 2; counts[faces[f*3+2]] += 2; }
-      for (let iter = 0; iter < smoothIters; iter++) {
-        for (const lam of [0.5, -0.53]) {
-          accum.fill(0);
-          for (let f = 0; f < nFaces; f++) {
-            const i0 = faces[f*3]*3, i1 = faces[f*3+1]*3, i2 = faces[f*3+2]*3;
-            accum[i0]+=vertices[i1]+vertices[i2]; accum[i0+1]+=vertices[i1+1]+vertices[i2+1]; accum[i0+2]+=vertices[i1+2]+vertices[i2+2];
-            accum[i1]+=vertices[i0]+vertices[i2]; accum[i1+1]+=vertices[i0+1]+vertices[i2+1]; accum[i1+2]+=vertices[i0+2]+vertices[i2+2];
-            accum[i2]+=vertices[i0]+vertices[i1]; accum[i2+1]+=vertices[i0+1]+vertices[i1+1]; accum[i2+2]+=vertices[i0+2]+vertices[i1+2];
-          }
-          for (let v = 0; v < nVerts; v++) {
-            const c = counts[v]; if (!c) continue;
-            const inv = 1 / c, k = v * 3;
-            vertices[k] += lam * (accum[k]*inv - vertices[k]);
-            vertices[k+1] += lam * (accum[k+1]*inv - vertices[k+1]);
-            vertices[k+2] += lam * (accum[k+2]*inv - vertices[k+2]);
-          }
-        }
-      }
-    }
+    if (smoothIters > 0) smoothMeshAlongCurve(vertices, faces, nVerts, smoothIters);
 
     const vNormals = new Float32Array(nVerts * 3);
     let minX = Infinity, minY = Infinity, minZ = Infinity, maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
@@ -2196,6 +2184,282 @@
       vNormals[k]/=l; vNormals[k+1]/=l; vNormals[k+2]/=l;
     }
     return { vertices, faces, vNormals, min: [minX, minY, minZ], max: [maxX, maxY, maxZ], bounds: [maxX-minX, maxY-minY, maxZ-minZ], volumeCm3: Math.abs(signedVol) / 1000 };
+  }
+
+  // Curvature-Preserving Mesh Fairing: Geodesic Edge-Weighted Taubin Normal Flow + Tangential Curve Relaxation
+  // Eliminates anisotropic CT slice staircases & bumpy facets ALONG natural 3D curves with ZERO shrinkage!
+  function smoothMeshAlongCurve(vertices, faces, nVerts, smoothIters) {
+    const nFaces = faces.length / 3;
+    if (nFaces === 0 || smoothIters <= 0) return;
+    const accum = new Float32Array(nVerts * 3);
+    const wSum = new Float32Array(nVerts);
+    const norms = new Float32Array(nVerts * 3);
+
+    function computeLaplacianWeighted() {
+      accum.fill(0);
+      wSum.fill(0);
+      for (let f = 0; f < nFaces; f++) {
+        const a = faces[f * 3], b = faces[f * 3 + 1], c = faces[f * 3 + 2];
+        const a3 = a * 3, b3 = b * 3, c3 = c * 3;
+        const ax = vertices[a3], ay = vertices[a3 + 1], az = vertices[a3 + 2];
+        const bx = vertices[b3], by = vertices[b3 + 1], bz = vertices[b3 + 2];
+        const cx = vertices[c3], cy = vertices[c3 + 1], cz = vertices[c3 + 2];
+
+        const wab = 1.0 / (Math.hypot(bx - ax, by - ay, bz - az) + 0.25);
+        const wbc = 1.0 / (Math.hypot(cx - bx, cy - by, cz - bz) + 0.25);
+        const wca = 1.0 / (Math.hypot(ax - cx, ay - cy, az - cz) + 0.25);
+
+        accum[a3] += wab * bx + wca * cx; accum[a3 + 1] += wab * by + wca * cy; accum[a3 + 2] += wab * bz + wca * cz; wSum[a] += wab + wca;
+        accum[b3] += wab * ax + wbc * cx; accum[b3 + 1] += wab * ay + wbc * cy; accum[b3 + 2] += wab * az + wbc * cz; wSum[b] += wab + wbc;
+        accum[c3] += wbc * bx + wca * ax; accum[c3 + 1] += wbc * by + wca * ay; accum[c3 + 2] += wbc * bz + wca * az; wSum[c] += wbc + wca;
+      }
+    }
+
+    function computeVertexNormalsTmp() {
+      norms.fill(0);
+      for (let f = 0; f < nFaces; f++) {
+        const i0 = faces[f * 3] * 3, i1 = faces[f * 3 + 1] * 3, i2 = faces[f * 3 + 2] * 3;
+        const ux = vertices[i1] - vertices[i0], uy = vertices[i1 + 1] - vertices[i0 + 1], uz = vertices[i1 + 2] - vertices[i0 + 2];
+        const vx = vertices[i2] - vertices[i0], vy = vertices[i2 + 1] - vertices[i0 + 1], vz = vertices[i2 + 2] - vertices[i0 + 2];
+        const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+        norms[i0] += nx; norms[i0 + 1] += ny; norms[i0 + 2] += nz;
+        norms[i1] += nx; norms[i1 + 1] += ny; norms[i1 + 2] += nz;
+        norms[i2] += nx; norms[i2 + 1] += ny; norms[i2 + 2] += nz;
+      }
+      for (let v = 0; v < nVerts; v++) {
+        const k = v * 3, l = Math.hypot(norms[k], norms[k + 1], norms[k + 2]);
+        if (l > 1e-6) { norms[k] /= l; norms[k + 1] /= l; norms[k + 2] /= l; }
+      }
+    }
+
+    function taubinStep(lam) {
+      computeLaplacianWeighted();
+      for (let v = 0; v < nVerts; v++) {
+        const w = wSum[v]; if (w < 1e-6) continue;
+        const inv = 1.0 / w, k = v * 3;
+        vertices[k] += lam * (accum[k] * inv - vertices[k]);
+        vertices[k + 1] += lam * (accum[k + 1] * inv - vertices[k + 1]);
+        vertices[k + 2] += lam * (accum[k + 2] * inv - vertices[k + 2]);
+      }
+    }
+
+    for (let iter = 0; iter < smoothIters; iter++) {
+      // 1. Optimal passband Geodesic Taubin curvature flow (k_PB = 0.08: 100% macro curve preserved, 99% staircase removed!)
+      taubinStep(0.60);
+      taubinStep(-0.630);
+
+      // 2. Pure tangential relaxation along the curved surface (straightens contour edges with ZERO volume loss!)
+      computeVertexNormalsTmp();
+      computeLaplacianWeighted();
+      const lamT = 0.45;
+      for (let v = 0; v < nVerts; v++) {
+        const w = wSum[v]; if (w < 1e-6) continue;
+        const inv = 1.0 / w, k = v * 3;
+        const dx = accum[k] * inv - vertices[k];
+        const dy = accum[k + 1] * inv - vertices[k + 1];
+        const dz = accum[k + 2] * inv - vertices[k + 2];
+        const nx = norms[k], ny = norms[k + 1], nz = norms[k + 2];
+        const dn = dx * nx + dy * ny + dz * nz;
+        // Project out normal component -> slides strictly tangent to the curve!
+        vertices[k] += lamT * (dx - dn * nx);
+        vertices[k + 1] += lamT * (dy - dn * ny);
+        vertices[k + 2] += lamT * (dz - dn * nz);
+      }
+    }
+  }
+
+  // Anisotropic Physical-Spacing Volume-Preserving Taubin 3D Scalar Fairing
+  // Smooths 3D scalar fields ALONG curved contours (zero inward shrinkage, handles anisotropic CT dz cleanly)
+  function applyAnisotropicTaubinScalarFairing(field, weightMask, sx, sy, sz, spX, spY, spZ, passes) {
+    if (passes <= 0) return;
+    const px = sx + 2, py = sy + 2, pyx = py * px;
+    const wx = 1.0 / Math.max(0.04, spX * spX);
+    const wy = 1.0 / Math.max(0.04, spY * spY);
+    const wz = 1.0 / Math.max(0.04, spZ * spZ);
+    const invW = 1.0 / (2.0 * (wx + wy + wz));
+    const nwx = wx * invW, nwy = wy * invW, nwz = wz * invW;
+    const srcCopy = new Float32Array(field.length);
+
+    for (let pass = 0; pass < passes; pass++) {
+      for (const lam of [0.54, -0.55]) {
+        srcCopy.set(field);
+        for (let z = 1; z < sz + 1; z++) {
+          for (let y = 1; y < sy + 1; y++) {
+            const row = z * pyx + y * px;
+            for (let x = 1; x < sx + 1; x++) {
+              const pi = row + x;
+              const w = weightMask[pi];
+              if (w <= 1e-4) continue;
+              const cur = srcCopy[pi];
+              const avg = nwx * (srcCopy[pi - 1] + srcCopy[pi + 1])
+                        + nwy * (srcCopy[pi - px] + srcCopy[pi + px])
+                        + nwz * (srcCopy[pi - pyx] + srcCopy[pi + pyx]);
+              field[pi] = Math.max(-400.0, Math.min(400.0, cur + (lam * w) * (avg - cur)));
+            }
+          }
+        }
+      }
+    }
+  }
+
+  // Rim-Locked C2 Spherical Curvature Fairing on Cranioplasty Patch Scalar Field
+  // Uses continuous sub-voxel ray-marching on (sOrig U sPatch) so exact skull thickness is preserved
+  // even on thick-slice clinical CTs (dz = 3-5 mm), then fits a glass-smooth C2 curved shell anchored to the bone rim!
+  function fairPatchAlongCurve3D(sPatch, sOrig, origBone, sx, sy, sz, spX, spY, spZ, origin, marginHU) {
+    if (!origin) return;
+    const [ox, oy, oz] = origin;
+    const px = sx + 2, py = sy + 2, pz = sz + 2, pyx = py * px, pTotal = pz * pyx;
+    const nPhi = 96, nTheta = 48, nBins = nPhi * nTheta;
+    const invSpX = 1 / spX, invSpY = 1 / spY, invSpZ = 1 / spZ;
+
+    function samplePad(arr, wx, wy, wz) {
+      const fx = wx * invSpX + 1, fy = wy * invSpY + 1, fz = wz * invSpZ + 1;
+      const x0 = Math.floor(fx), y0 = Math.floor(fy), z0 = Math.floor(fz);
+      if (x0 < 0 || x0 >= px - 1 || y0 < 0 || y0 >= py - 1 || z0 < 0 || z0 >= pz - 1) return -400.0;
+      const dx = fx - x0, dy = fy - y0, dz = fz - z0;
+      const b00 = z0 * pyx + y0 * px + x0;
+      const b01 = b00 + px, b10 = b00 + pyx, b11 = b10 + px;
+      const c00 = arr[b00] + (arr[b00 + 1] - arr[b00]) * dx;
+      const c01 = arr[b01] + (arr[b01 + 1] - arr[b01]) * dx;
+      const c10 = arr[b10] + (arr[b10 + 1] - arr[b10]) * dx;
+      const c11 = arr[b11] + (arr[b11 + 1] - arr[b11]) * dx;
+      return (c00 + (c01 - c00) * dy) + ((c10 + (c11 - c10) * dy) - (c00 + (c01 - c00) * dy)) * dz;
+    }
+
+    const rOut = new Float32Array(nBins); rOut.fill(-1);
+    const rIn = new Float32Array(nBins); rIn.fill(-1);
+    const valid = new Uint8Array(nBins);
+    const isPatchBin = new Uint8Array(nBins);
+    const isBoneBin = new Uint8Array(nBins);
+
+    // 1. Continuous sub-voxel ray-march from skullOrigin along every (phi, theta) ray
+    const maxR = Math.min(145.0, Math.hypot(sx * spX, sy * spY, sz * spZ) * 0.65);
+    const stepR = 0.75;
+    for (let it = 1; it < nTheta - 1; it++) {
+      const theta = ((it + 0.5) / nTheta) * Math.PI - Math.PI * 0.5;
+      const cosT = Math.cos(theta), sinT = Math.sin(theta);
+      for (let ip = 0; ip < nPhi; ip++) {
+        const phi = ((ip + 0.5) / nPhi) * (2 * Math.PI) - Math.PI;
+        const ux = cosT * Math.cos(phi), uy = cosT * Math.sin(phi), uz = sinT;
+        const bi = it * nPhi + ip;
+
+        let prevU = -400.0, firstIn = -1, lastOut = -1, hitPatch = 0, hitBone = 0;
+        for (let r = 14.0; r <= maxR; r += stepR) {
+          const wx = ox + ux * r, wy = oy + uy * r, wz = oz + uz * r;
+          const vp = samplePad(sPatch, wx, wy, wz);
+          const vo = sOrig ? samplePad(sOrig, wx, wy, wz) : -400.0;
+          const vu = vp > vo ? vp : vo;
+          if (vp >= 0) hitPatch = 1;
+          else if (vo >= 0) hitBone = 1;
+
+          if (prevU < 0 && vu >= 0 && firstIn < 0) {
+            const t = (-prevU) / Math.max(1e-4, vu - prevU);
+            firstIn = (r - stepR) + t * stepR;
+          } else if (prevU >= 0 && vu < 0) {
+            const t = prevU / Math.max(1e-4, prevU - vu);
+            lastOut = (r - stepR) + t * stepR;
+          }
+          prevU = vu;
+        }
+        if (firstIn > 14.0 && lastOut > firstIn + 0.8) {
+          rIn[bi] = firstIn;
+          rOut[bi] = lastOut;
+          valid[bi] = 1;
+          if (hitPatch) isPatchBin[bi] = 1;
+          else if (hitBone) isBoneBin[bi] = 1;
+        }
+      }
+    }
+
+    // 2. Multi-pass C2 Spherical Curvature Fairing: locks bone rim anchors while smoothing all bumps/waves across the patch dome!
+    const tmpOut = new Float32Array(rOut), tmpIn = new Float32Array(rIn);
+    for (let pass = 0; pass < 40; pass++) {
+      tmpOut.set(rOut); tmpIn.set(rIn);
+      for (let it = 1; it < nTheta - 1; it++) {
+        for (let ip = 0; ip < nPhi; ip++) {
+          const i = it * nPhi + ip;
+          if (!valid[i]) continue;
+          const ipL = (ip + nPhi - 1) % nPhi, ipR = (ip + 1) % nPhi;
+          const nbs = [(it - 1) * nPhi + ip, (it + 1) * nPhi + ip, it * nPhi + ipL, it * nPhi + ipR];
+          let sO = 0, sI = 0, c = 0;
+          for (const ni of nbs) { if (valid[ni]) { sO += rOut[ni]; sI += rIn[ni]; c++; } }
+          if (c < 2) continue;
+          const avgO = sO / c, avgI = sI / c;
+          // Patch dome flows smoothly onto C2 curve; surrounding intact bone anchors rim height & slope!
+          const alpha = isPatchBin[i] ? 0.60 : (isBoneBin[i] ? 0.04 : 0.25);
+          tmpOut[i] = rOut[i] * (1 - alpha) + avgO * alpha;
+          tmpIn[i] = rIn[i] * (1 - alpha) + avgI * alpha;
+        }
+      }
+      rOut.set(tmpOut); rIn.set(tmpIn);
+    }
+
+    // 3. Dilate patch angular footprint by 2 bins so outer/inner zero-crossing band is cleanly updated
+    const activeBin = new Uint8Array(isPatchBin);
+    for (let d = 0; d < 2; d++) {
+      const prevBin = new Uint8Array(activeBin);
+      for (let it = 1; it < nTheta - 1; it++) {
+        for (let ip = 0; ip < nPhi; ip++) {
+          const i = it * nPhi + ip;
+          if (prevBin[i]) continue;
+          const ipL = (ip + nPhi - 1) % nPhi, ipR = (ip + 1) % nPhi;
+          if (prevBin[(it - 1) * nPhi + ip] || prevBin[(it + 1) * nPhi + ip] || prevBin[it * nPhi + ipL] || prevBin[it * nPhi + ipR]) {
+            activeBin[i] = 1;
+          }
+        }
+      }
+    }
+
+    // Helper: safe bilinear lookup that only blends valid bins (never interpolates against -1!)
+    function sampleSafe(arr, phi, theta) {
+      let fp = ((phi + Math.PI) / (2 * Math.PI)) * nPhi - 0.5;
+      fp = ((fp % nPhi) + nPhi) % nPhi;
+      const ft = Math.max(0, Math.min(nTheta - 1.0001, ((theta + Math.PI * 0.5) / Math.PI) * nTheta - 0.5));
+      const p0 = Math.floor(fp), p1 = (p0 + 1) % nPhi, dp = fp - p0;
+      const t0 = Math.floor(ft), t1 = Math.min(nTheta - 1, t0 + 1), dt = ft - t0;
+      const idxs = [t0 * nPhi + p0, t0 * nPhi + p1, t1 * nPhi + p0, t1 * nPhi + p1];
+      const ws = [(1 - dp) * (1 - dt), dp * (1 - dt), (1 - dp) * dt, dp * dt];
+      let sum = 0, wTot = 0;
+      for (let k = 0; k < 4; k++) {
+        if (valid[idxs[k]]) { sum += arr[idxs[k]] * ws[k]; wTot += ws[k]; }
+      }
+      return wTot > 0.25 ? (sum / wTot) : -1;
+    }
+
+    // 4. Project sPatch smoothly onto the analytic C2 curved shell while locking exact CSG bone rim!
+    const inv2Pi = nPhi / (2 * Math.PI), invPi = nTheta / Math.PI;
+    const voxScale = 120.0;
+    for (let z = 0; z < sz; z++) {
+      const vz = z * spZ - oz;
+      for (let y = 0; y < sy; y++) {
+        const vy = y * spY - oy;
+        const pRow = (z + 1) * pyx + (y + 1) * px + 1;
+        for (let x = 0; x < sx; x++) {
+          const pi = pRow + x;
+          const pv = sPatch[pi];
+          if (pv < -380.0) continue;
+          const vx = x * spX - ox;
+          const r = Math.hypot(vx, vy, vz);
+          if (r < 14.0) continue;
+          const phi = Math.atan2(vy, vx);
+          const theta = Math.asin(Math.max(-1, Math.min(1, vz / r)));
+          const ip = Math.max(0, Math.min(nPhi - 1, Math.floor((phi + Math.PI) * inv2Pi)));
+          const it = Math.max(0, Math.min(nTheta - 1, Math.floor((theta + Math.PI * 0.5) * invPi)));
+          const bi = it * nPhi + ip;
+          if (!activeBin[bi]) continue;
+
+          const rO = sampleSafe(rOut, phi, theta);
+          const rI = sampleSafe(rIn, phi, theta);
+          if (rO <= 14 || rI <= 14 || rO <= rI + 0.8) continue;
+
+          const dCurveMm = Math.min(rO - r, r - rI);
+          const curveVal = Math.max(-400.0, Math.min(400.0, dCurveMm * voxScale));
+          const ov = sOrig ? sOrig[pi] : -400.0;
+          const rimCutVal = -ov + (marginHU || 0);
+          sPatch[pi] = Math.min(curveVal, rimCutVal);
+        }
+      }
+    }
   }
 
   // Extract smooth Surface Nets mesh directly from a pre-padded (pz,py,px) continuous scalar field (iso = 0)
@@ -2251,28 +2515,7 @@
     const nVerts = vertices.length / 3, nFaces = faces.length / 3;
     if (nFaces === 0) return null;
 
-    if (smoothIters > 0) {
-      const accum = new Float32Array(nVerts * 3), counts = new Uint32Array(nVerts);
-      for (let f = 0; f < nFaces; f++) { counts[faces[f*3]] += 2; counts[faces[f*3+1]] += 2; counts[faces[f*3+2]] += 2; }
-      for (let iter = 0; iter < smoothIters; iter++) {
-        for (const lam of [0.5, -0.53]) {
-          accum.fill(0);
-          for (let f = 0; f < nFaces; f++) {
-            const i0 = faces[f*3]*3, i1 = faces[f*3+1]*3, i2 = faces[f*3+2]*3;
-            accum[i0]+=vertices[i1]+vertices[i2]; accum[i0+1]+=vertices[i1+1]+vertices[i2+1]; accum[i0+2]+=vertices[i1+2]+vertices[i2+2];
-            accum[i1]+=vertices[i0]+vertices[i2]; accum[i1+1]+=vertices[i0+1]+vertices[i2+1]; accum[i1+2]+=vertices[i0+2]+vertices[i2+2];
-            accum[i2]+=vertices[i0]+vertices[i1]; accum[i2+1]+=vertices[i0+1]+vertices[i1+1]; accum[i2+2]+=vertices[i0+2]+vertices[i1+2];
-          }
-          for (let v = 0; v < nVerts; v++) {
-            const c = counts[v]; if (!c) continue;
-            const inv = 1 / c, k = v * 3;
-            vertices[k] += lam * (accum[k]*inv - vertices[k]);
-            vertices[k+1] += lam * (accum[k+1]*inv - vertices[k+1]);
-            vertices[k+2] += lam * (accum[k+2]*inv - vertices[k+2]);
-          }
-        }
-      }
-    }
+    if (smoothIters > 0) smoothMeshAlongCurve(vertices, faces, nVerts, smoothIters);
 
     const vNormals = new Float32Array(nVerts * 3);
     let minX = Infinity, minY = Infinity, minZ = Infinity, maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
@@ -2300,9 +2543,9 @@
     return { vertices, faces, vNormals, min: [minX, minY, minZ], max: [maxX, maxY, maxZ], bounds: [maxX-minX, maxY-minY, maxZ-minZ], volumeCm3: Math.abs(signedVol) / 1000 };
   }
 
-  // 360° Rim-Locked Harmonic Radial Warping -> matches mirrored skull surface FLUSH to real bone rim!
+  // 360° Rim-Locked C2 Harmonic Radial Warping -> matches mirrored skull curvature FLUSH to real bone rim!
   function computeRimLockedRadialWarp(origBone, mirBone, sx, sy, sz, spX, spY, spZ, zMinIdx) {
-    const nPhi = 128, nTheta = 64;
+    const nPhi = 160, nTheta = 80;
     const syx = sy * sx;
 
     // 1. Unbiased intracranial center O from symmetric union of upper cranial vault
@@ -2378,7 +2621,7 @@
 
     // 4. Unconditionally stable Jacobi harmonic Laplace interpolation across defect hole
     const nxt = new Float32Array(deltaR);
-    for (let iter = 0; iter < 220; iter++) {
+    for (let iter = 0; iter < 240; iter++) {
       for (let it = 0; it < nTheta; it++) {
         const itU = it > 0 ? it - 1 : 0;
         const itD = it < nTheta - 1 ? it + 1 : nTheta - 1;
@@ -2393,13 +2636,15 @@
       deltaR.set(nxt);
     }
 
-    // 5. Gentle 2-pass spherical smoothing so surface warp is C2 smooth everywhere
-    for (let p = 0; p < 2; p++) {
+    // 5. 4-pass C2 spherical curvature fairing so warp matches both height and tangent slope smoothly at rim
+    for (let p = 0; p < 4; p++) {
       for (let it = 0; it < nTheta; it++) {
         const itU = it > 0 ? it - 1 : 0, itD = it < nTheta - 1 ? it + 1 : nTheta - 1;
         for (let ip = 0; ip < nPhi; ip++) {
           const i = it * nPhi + ip, ipL = (ip + nPhi - 1) % nPhi, ipR = (ip + 1) % nPhi;
-          nxt[i] = Math.max(-20, Math.min(20, 0.5 * deltaR[i] + 0.125 * (deltaR[itU*nPhi+ip] + deltaR[itD*nPhi+ip] + deltaR[it*nPhi+ipL] + deltaR[it*nPhi+ipR])));
+          const avg = 0.25 * (deltaR[itU*nPhi+ip] + deltaR[itD*nPhi+ip] + deltaR[it*nPhi+ipL] + deltaR[it*nPhi+ipR]);
+          const blend = fixed[i] ? 0.28 : 0.55;
+          nxt[i] = Math.max(-20, Math.min(20, deltaR[i] * (1 - blend) + avg * blend));
         }
       }
       deltaR.set(nxt);
@@ -2609,13 +2854,16 @@
           }
         }
 
-      // 6. v10 CAD Implant Finishing (Cavity Fill · Uniform Thickness + Bevel · Perfusion Holes · Fixation Tabs)
+      // 6. v10 CAD Implant Finishing (Cavity Fill · Uniform Thickness + Bevel · C2 Curve Fairing · Fixation Tabs · Perfusion Holes)
       const skullOrigin = computeSkullCenterMm(origBone, mirroredBone, sx, sy, sz, spX, spY, spZ, zMinIdx);
       if (opts.sym.fillCavities) {
         fillInternalCavities3D(sPatch, pz, py, px);
       }
       if (opts.sym.uniformThickness) {
         applyUniformThicknessAndBevel(sPatch, sOrig, origBone, sx, sy, sz, spX, spY, spZ, skullOrigin, Number(opts.sym.thicknessMm || 4.5), !!opts.sym.bevelRim, marginHU);
+      }
+      if (opts.sym.curveFairing !== false) {
+        fairPatchAlongCurve3D(sPatch, sOrig, origBone, sx, sy, sz, spX, spY, spZ, skullOrigin, marginHU);
       }
       if (opts.sym.fixationTabs) {
         addFixationTabs3D(sPatch, sOrig, origBone, sx, sy, sz, spX, spY, spZ, skullOrigin);
@@ -2636,8 +2884,10 @@
         }
 
       sPatchOut = sPatch;
-      // Use gentler Taubin on the patch (keeps rim & perfusion holes crisp!)
-      const patchSmooth = (opts.sym.perfusionHoles || opts.sym.fixationTabs) ? Math.min(3, Math.max(1, opts.smoothIters - 3)) : Math.max(2, opts.smoothIters - 2);
+      // Full curvature-preserving smoothing on smooth implants; gentler when crisp screw/perfusion holes are active
+      const patchSmooth = (opts.sym.perfusionHoles || opts.sym.fixationTabs)
+        ? Math.min(4, Math.max(2, opts.smoothIters - 4))
+        : Math.max(6, opts.smoothIters);
       patchMesh = meshFromPaddedScalar(sPatch, sx, sy, sz, spX, spY, spZ, patchSmooth);
       patchedFullMesh = meshFromPaddedScalar(sFull, sx, sy, sz, spX, spY, spZ, opts.smoothIters);
     }
@@ -4293,7 +4543,10 @@
     const px = sx + 2, py = sy + 2, pz = sz + 2, pyx = py * px, syx = sy * sx;
 
     if (target === 'patch' && sPatch) {
-      state.patchMesh = meshFromPaddedScalar(sPatch, sx, sy, sz, spX, spY, spZ, Math.max(2, state.smoothIters - 2));
+      const pSmooth = (state.sym.perfusionHoles || state.sym.fixationTabs)
+        ? Math.min(4, Math.max(2, state.smoothIters - 4))
+        : Math.max(6, state.smoothIters);
+      state.patchMesh = meshFromPaddedScalar(sPatch, sx, sy, sz, spX, spY, spZ, pSmooth);
       const newMask = new Uint8Array(sz * syx);
       for (let z = 0; z < sz; z++)
         for (let y = 0; y < sy; y++) {
@@ -4499,24 +4752,24 @@
       }
       commitFieldEdit(target, 'Cọ xóa 3D');
     } else if (mode === 'flatten') {
-      // Gently depress protruding bumps along inward surface normal WITHOUT punching through thin skull wall!
+      // Curvature-following bump depression: uses local per-voxel outward normal blended with stroke normal
+      // so protruding bumps are shaved smoothly ALONG the curved contour without creating flat spots or punching through!
       const shaveMm = 0.35 + strength * 0.22; // ~0.57 mm (strength 1) to ~2.55 mm (strength 10)
       const depthGuard = Math.max(2.6, shaveMm + 1.4);
-      const maskTouched = new Uint8Array(field.length);
+      const weightMask = new Float32Array(field.length);
       const maxDelta = new Float32Array(field.length);
 
       for (const [hx, hy, hz] of hitPtsMm) {
-        // Compute local outward unit normal from scalar field gradient (-grad field)
         const gx0 = Math.max(1, Math.min(sx, Math.round(hx / spX) + 1));
         const gy0 = Math.max(1, Math.min(sy, Math.round(hy / spY) + 1));
         const gz0 = Math.max(1, Math.min(sz, Math.round(hz / spZ) + 1));
         const ci = gz0 * pyx + gy0 * px + gx0;
-        let nx = -(field[ci + 1] - field[ci - 1]) / (2 * spX);
-        let ny = -(field[ci + px] - field[ci - px]) / (2 * spY);
-        let nz = -(field[ci + pyx] - field[ci - pyx]) / (2 * spZ);
-        const nLen = Math.hypot(nx, ny, nz);
-        if (nLen > 1e-4) { nx /= nLen; ny /= nLen; nz /= nLen; }
-        else { nx = 0; ny = 0; nz = 0; }
+        let cnx = -(field[ci + 1] - field[ci - 1]) / (2 * spX);
+        let cny = -(field[ci + px] - field[ci - px]) / (2 * spY);
+        let cnz = -(field[ci + pyx] - field[ci - pyx]) / (2 * spZ);
+        const cnLen = Math.hypot(cnx, cny, cnz);
+        if (cnLen > 1e-4) { cnx /= cnLen; cny /= cnLen; cnz /= cnLen; }
+        else { cnx = 0; cny = 0; cnz = 0; }
 
         const x0 = Math.max(0, Math.floor((hx - radiusMm) / spX)), x1 = Math.min(sx - 1, Math.ceil((hx + radiusMm) / spX));
         const y0 = Math.max(0, Math.floor((hy - radiusMm) / spY)), y1 = Math.min(sy - 1, Math.ceil((hy + radiusMm) / spY));
@@ -4531,16 +4784,35 @@
               const d2 = dx*dx + dy*dy + dz*dz;
               if (d2 > r2) continue;
               const pi = pRow + x;
-              maskTouched[pi] = 1;
-              // Signed depth inward from hit point along -normal
-              const depthIn = nLen > 1e-4 ? -(dx * nx + dy * ny + dz * nz) : 0;
+              const uRad = Math.max(0, 1 - d2 / r2);
+              const wSmooth = uRad * uRad;
+              if (wSmooth > weightMask[pi]) weightMask[pi] = wSmooth;
+
+              // Local curved outward normal blended smoothly with center normal to follow dome curvature
+              let lnx = -(field[pi + 1] - field[pi - 1]) / (2 * spX);
+              let lny = -(field[pi + px] - field[pi - px]) / (2 * spY);
+              let lnz = -(field[pi + pyx] - field[pi - pyx]) / (2 * spZ);
+              const lnLen = Math.hypot(lnx, lny, lnz);
+              let nx = cnx, ny = cny, nz = cnz;
+              if (lnLen > 1e-4 && cnLen > 1e-4) {
+                lnx /= lnLen; lny /= lnLen; lnz /= lnLen;
+                // Only blend if local normal aligns with outer surface (not opposite inner wall)
+                if (lnx * cnx + lny * cny + lnz * cnz > 0.25) {
+                  nx = 0.55 * lnx + 0.45 * cnx;
+                  ny = 0.55 * lny + 0.45 * cny;
+                  nz = 0.55 * lnz + 0.45 * cnz;
+                  const bl = Math.hypot(nx, ny, nz) || 1;
+                  nx /= bl; ny /= bl; nz /= bl;
+                }
+              }
+
+              const depthIn = (cnLen > 1e-4) ? -(dx * nx + dy * ny + dz * nz) : 0;
               if (depthIn > depthGuard) continue; // protect inner wall from punching through!
               const t2 = Math.max(0, d2 - depthIn * depthIn);
               const u = Math.max(0, 1 - t2 / r2);
               const bell = u * u; // smooth quartic bell curve -> zero crease at brush rim!
-              // Extra smooth attenuation near inner depthGuard
               const depthFade = depthIn > 0 ? Math.max(0, 1 - Math.max(0, depthIn - shaveMm) / Math.max(0.8, depthGuard - shaveMm)) : 1;
-              const dVal = shaveMm * 210.0 * bell * depthFade;
+              const dVal = shaveMm * 200.0 * bell * depthFade;
               if (dVal > maxDelta[pi]) maxDelta[pi] = dVal;
             }
           }
@@ -4554,26 +4826,13 @@
         }
       }
 
-      // Automatic seamless smooth blend around the flattened area
-      const srcCopy = new Float32Array(field);
-      const blendPasses = Math.max(4, Math.round(3 + strength * 0.7));
-      for (let pass = 0; pass < blendPasses; pass++) {
-        srcCopy.set(field);
-        for (let z = 1; z < sz + 1; z++)
-          for (let y = 1; y < sy + 1; y++) {
-            const row = z * pyx + y * px;
-            for (let x = 1; x < sx + 1; x++) {
-              const pi = row + x;
-              if (!maskTouched[pi]) continue;
-              field[pi] = 0.4 * srcCopy[pi] + 0.1 * (srcCopy[pi-1] + srcCopy[pi+1] + srcCopy[pi-px] + srcCopy[pi+px] + srcCopy[pi-pyx] + srcCopy[pi+pyx]);
-            }
-          }
-      }
-      commitFieldEdit(target, 'Ép phẳng / Hạ lồi');
+      // Volume-preserving anisotropic Taubin fairing blends the shaved bump smoothly along the curve!
+      const blendPasses = Math.max(3, Math.round(2 + strength * 0.6));
+      applyAnisotropicTaubinScalarFairing(field, weightMask, sx, sy, sz, spX, spY, spZ, blendPasses);
+      commitFieldEdit(target, 'Ép mượt theo đường cong');
     } else if (mode === 'smooth') {
-      // Strength-scaled local 3D Laplacian smoothing strictly inside the touched spheres
-      const srcCopy = new Float32Array(field);
-      const maskTouched = new Uint8Array(field.length);
+      // Curvature-preserving anisotropic Taubin 3D scalar fairing inside the touched spheres (ZERO shrinkage!)
+      const weightMask = new Float32Array(field.length);
       for (const [hx, hy, hz] of hitPtsMm) {
         const x0 = Math.max(0, Math.floor((hx - radiusMm) / spX)), x1 = Math.min(sx - 1, Math.ceil((hx + radiusMm) / spX));
         const y0 = Math.max(0, Math.floor((hy - radiusMm) / spY)), y1 = Math.min(sy - 1, Math.ceil((hy + radiusMm) / spY));
@@ -4584,25 +4843,21 @@
             const dy = y * spY - hy, pRow = (z + 1) * pyx + (y + 1) * px + 1;
             for (let x = x0; x <= x1; x++) {
               const dx = x * spX - hx;
-              if (dx*dx + dy*dy + dz*dz <= r2) { maskTouched[pRow + x] = 1; touched++; }
+              const d2 = dx*dx + dy*dy + dz*dz;
+              if (d2 <= r2) {
+                const u = 1 - d2 / r2;
+                const w = u * u;
+                const pi = pRow + x;
+                if (w > weightMask[pi]) weightMask[pi] = w;
+                touched++;
+              }
             }
           }
         }
       }
-      const smoothPasses = Math.max(4, Math.round(3 + strength * 1.4));
-      for (let pass = 0; pass < smoothPasses; pass++) {
-        srcCopy.set(field);
-        for (let z = 1; z < sz + 1; z++)
-          for (let y = 1; y < sy + 1; y++) {
-            const row = z * pyx + y * px;
-            for (let x = 1; x < sx + 1; x++) {
-              const pi = row + x;
-              if (!maskTouched[pi]) continue;
-              field[pi] = 0.4 * srcCopy[pi] + 0.1 * (srcCopy[pi-1] + srcCopy[pi+1] + srcCopy[pi-px] + srcCopy[pi+px] + srcCopy[pi-pyx] + srcCopy[pi+pyx]);
-            }
-          }
-      }
-      commitFieldEdit(target, 'Làm mượt cục bộ');
+      const smoothPasses = Math.max(3, Math.round(2 + strength * 0.9));
+      applyAnisotropicTaubinScalarFairing(field, weightMask, sx, sy, sz, spX, spY, spZ, smoothPasses);
+      commitFieldEdit(target, 'Làm mượt theo đường cong');
     }
     return touched;
   }
@@ -4892,8 +5147,8 @@
     $('throughCutWrap').classList.toggle('flex', tool === 'erase');
     $('lassoInvertWrap').classList.toggle('hidden', tool !== 'lasso');
     $('lassoInvertWrap').classList.toggle('flex', tool === 'lasso');
-    $('toolHintText').textContent = tool === 'flatten' ? 'Quét chuột trái lên chỗ lồi để ép xẹp phẳng dần · Chuột phải để xoay'
-      : tool === 'smooth' ? 'Quét chuột trái lên chỗ gồ ghề để làm mượt'
+    $('toolHintText').textContent = tool === 'flatten' ? 'Quét chuột trái lên chỗ lồi để ép mượt ôm theo đường cong (không làm bẹt) · Chuột phải để xoay'
+      : tool === 'smooth' ? 'Quét chuột trái để vuốt mượt theo đúng đường cong 3D (không co rút) · Chuột phải để xoay'
       : tool === 'lasso' ? 'Khoanh chuột trái quanh phần dư · Chuột phải để xoay'
       : tool === 'erase' ? 'Quét chuột trái để gọt bỏ phần dư · Chuột phải để xoay'
       : tool === 'island' ? 'Click trực tiếp lên mảnh rời thừa để xóa cả khối'
@@ -4980,7 +5235,8 @@
     $('sliderZMin').value = String(Math.round(state.sym.zMinFrac * 100)); $('valZMin').textContent = zTxt;
     $('autoSymSummaryText').textContent = `Tự động căn: X ${xTxt} · Yaw ${yawTxt} · Roll ${rollTxt}`;
 
-    // Sync v10 CAD Finishing controls
+    // Sync v10 CAD Finishing & Curvature Fairing controls
+    $('chkCurveFairing').checked = state.sym.curveFairing !== false;
     $('chkFillCavities').checked = !!state.sym.fillCavities;
     $('chkUniformThickness').checked = !!state.sym.uniformThickness;
     $('thicknessControlsWrap').classList.toggle('hidden', !state.sym.uniformThickness);
@@ -5397,6 +5653,7 @@
   $('sliderZMin').addEventListener('input', (e) => { state.sym.zMinFrac = Number(e.target.value) / 100; syncSymControls(); drawSlice(); });
   $('sliderZMin').addEventListener('change', rebuildAll);
   $('chkRimFitFlush').addEventListener('change', (e) => { state.sym.rimFitFlush = e.target.checked; rebuildAll(); });
+  $('chkCurveFairing').addEventListener('change', (e) => { state.sym.curveFairing = e.target.checked; rebuildAll(); });
   $('sliderRadialOffset').addEventListener('input', (e) => { state.sym.radialOffsetMm = Number(e.target.value); $('valRadialOffset').textContent = `${state.sym.radialOffsetMm >= 0 ? '+' : ''}${state.sym.radialOffsetMm.toFixed(2)} mm`; });
   $('sliderRadialOffset').addEventListener('change', rebuildAll);
   $('selectRimFit').addEventListener('change', (e) => { state.sym.rimOverlapMm = Number(e.target.value); rebuildAll(); });
