@@ -87,6 +87,7 @@
     .p-0 { padding: 0px; }
     .p-0\.5 { padding: 0.125rem; }
     .p-2 { padding: 0.5rem; }
+    .p-2\.5 { padding: 0.625rem; }
     .p-3 { padding: 0.75rem; }
     .p-3\.5 { padding: 0.875rem; }
     .p-4 { padding: 1rem; }
@@ -616,6 +617,65 @@
                 </label>
               </div>
             </details>
+
+            <!-- Titanium Mesh Bending Kit: Waffle Contour Jig + Native Bone Rim Ring -->
+            <details open class="rounded-lg bg-[var(--content)] border border-[var(--border)] p-2.5 space-y-2">
+              <summary class="text-xs font-semibold cursor-pointer select-none flex items-center justify-between">
+                <span>Bộ uốn lưới Titan (Sườn caro + Vành xương)</span>
+                <span class="text-[11px] font-mono text-[var(--muted-foreground)]">In 3D</span>
+              </summary>
+              <div class="space-y-2 pt-1.5 border-t border-[var(--border)]">
+                <div class="flex items-center justify-between gap-2 text-xs">
+                  <label for="selectJigMode" class="text-[var(--muted-foreground)]">Kiểu khuôn sườn</label>
+                  <select id="selectJigMode" class="px-2 py-1 rounded-md text-xs bg-[var(--card)] border border-[var(--border)] text-[var(--foreground)]">
+                    <option value="concave" selected>Khuôn Âm (lõm — y hình)</option>
+                    <option value="convex">Khuôn Dương (lồi)</option>
+                  </select>
+                </div>
+
+                <div class="space-y-0.5">
+                  <div class="flex justify-between text-[11px]">
+                    <span class="text-[var(--muted-foreground)]">Bù độ dày lưới Titan</span>
+                    <span id="valJigGap" class="font-mono font-semibold tabular-nums">0.60 mm</span>
+                  </div>
+                  <input id="sliderJigGap" type="range" min="0.40" max="1.50" step="0.05" value="0.60" class="w-full" />
+                </div>
+
+                <div class="grid grid-cols-2 gap-2">
+                  <div>
+                    <div class="flex justify-between text-[11px]">
+                      <span class="text-[var(--muted-foreground)]">Ô sườn caro</span>
+                      <span id="valJigRib" class="font-mono font-semibold tabular-nums">18 mm</span>
+                    </div>
+                    <input id="sliderJigRib" type="range" min="12" max="28" step="2" value="18" class="w-full" />
+                  </div>
+                  <div>
+                    <div class="flex justify-between text-[11px]">
+                      <span class="text-[var(--muted-foreground)]">Rộng vành thử</span>
+                      <span id="valJigRing" class="font-mono font-semibold tabular-nums">22 mm</span>
+                    </div>
+                    <input id="sliderJigRing" type="range" min="15" max="30" step="1" value="22" class="w-full" />
+                  </div>
+                </div>
+
+                <button id="btnBuildJig" type="button" class="w-full px-2.5 py-1.5 rounded-md text-xs font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 transition-opacity">
+                  Tạo &amp; Xem bộ uốn lưới 3D
+                </button>
+
+                <p id="jigMetaInfo" class="text-[11px] text-[var(--muted-foreground)] leading-relaxed">
+                  Tạo đồng thời 2 mảnh in 3D đáy phẳng (Z=0, không cần support): khuôn sườn caro uốn lưới + vành xương gốc thử khít.
+                </p>
+
+                <div class="grid grid-cols-2 gap-1.5">
+                  <button id="btnExportJig" type="button" disabled class="px-2 py-1.5 rounded-md text-[11px] font-medium bg-[var(--card)] text-[var(--foreground)] border border-[var(--border)] disabled:opacity-40 disabled:cursor-not-allowed hover:border-[var(--primary)] transition-colors">
+                    STL Khuôn Sườn Caro
+                  </button>
+                  <button id="btnExportRing" type="button" disabled class="px-2 py-1.5 rounded-md text-[11px] font-medium bg-[var(--card)] text-[var(--foreground)] border border-[var(--border)] disabled:opacity-40 disabled:cursor-not-allowed hover:border-[var(--primary)] transition-colors">
+                    STL Vành Xương Thử
+                  </button>
+                </div>
+              </div>
+            </details>
           </div>
         </div>
 
@@ -783,6 +843,7 @@
               <button data-layer="patch" class="layer-btn px-2 py-1 rounded-md text-xs font-medium bg-[var(--content)] text-[var(--foreground)] border border-[var(--border)]">Chỉ Miếng vá</button>
               <button data-layer="full" class="layer-btn px-2 py-1 rounded-md text-xs font-medium bg-[var(--content)] text-[var(--foreground)] border border-[var(--border)]">Sọ vá liền</button>
               <button data-layer="orig" class="layer-btn px-2 py-1 rounded-md text-xs font-medium bg-[var(--content)] text-[var(--foreground)] border border-[var(--border)]">Sọ gốc</button>
+              <button data-layer="jig" class="layer-btn px-2 py-1 rounded-md text-xs font-medium bg-[var(--content)] text-[var(--foreground)] border border-[var(--border)]">Bộ uốn lưới</button>
             </div>
             <div class="spine-only hidden text-xs font-semibold text-[var(--foreground)]">
               Mô hình 3D Cột sống (Cắt lọc &amp; Xuất STL)
@@ -949,6 +1010,8 @@
     heatmapStats: null,    // { meanRimMm, pctGood, rimVerts }
     heatmapDirty: false,
     vertebraSegments: [],  // [{ id, label, colorRgb, colorHex, visible, mesh, volumeCm3 }]
+    jig: null,             // { jigPrint, ringPrint, jigPreview, ringPreview, meta }
+    jigOpts: { mode: 'concave', meshGapMm: 0.6, ribSpacingMm: 18, wallThickMm: 2.0, flangeMm: 12, ringWidthMm: 22 },
 
     // 2D Ruler / Cobb Angle Measurements
     measureMode: 'dist',   // 'dist' | 'angle'
@@ -3855,6 +3918,423 @@
     return tabsAdded;
   }
 
+  // #3B: Egg-Crate Waffle Ribbed Contour Jig (Khuôn sườn caro) + Native Bone Rim Test-Fit Ring (Vành xương thử khít)
+  // Designed for fast, support-free 3D printing of 0.5-0.6mm Titanium Cranioplasty Mesh forming jigs:
+  //   1. Waffle Jig: organic oval perimeter skirt + egg-crate vertical ribs (~2mm walls, ~18mm spacing),
+  //      flat bottom at Z=0, curved top edge matching exact reconstructed skull surface (Concave or Convex).
+  //   2. Bone Rim Ring: actual native skull bone cropped to a ~22mm collar around the defect, laid flat at Z=0
+  //      for direct test-fitting & trimming of the pre-bent titanium mesh!
+  function buildWaffleJigAndRimRing(editFields, opts = {}) {
+    if (!editFields || !editFields.sPatch || !editFields.sOrig) return null;
+    const { sPatch, sOrig, sx, sy, sz, spX, spY, spZ } = editFields;
+    const px = sx + 2, py = sy + 2, pz = sz + 2, pyx = py * px;
+    const mode = opts.mode === 'convex' ? 'convex' : 'concave';
+    const meshGapMm = Math.max(0.0, Math.min(2.0, Number(opts.meshGapMm ?? 0.6)));
+    const ribSpacingMm = Math.max(10, Math.min(32, Number(opts.ribSpacingMm ?? 18)));
+    const wallThickMm = Math.max(1.2, Math.min(3.5, Number(opts.wallThickMm ?? 2.0)));
+    const flangeMm = Math.max(5, Math.min(20, Number(opts.flangeMm ?? 12)));
+    const ringWidthMm = Math.max(12, Math.min(35, Number(opts.ringWidthMm ?? 22)));
+    const minBaseHeightMm = 12.0;
+
+    function samplePad(arr, wx, wy, wz) {
+      const fx = wx / spX + 1, fy = wy / spY + 1, fz = wz / spZ + 1;
+      const x0 = Math.floor(fx), y0 = Math.floor(fy), z0 = Math.floor(fz);
+      if (x0 < 0 || x0 >= px - 1 || y0 < 0 || y0 >= py - 1 || z0 < 0 || z0 >= pz - 1) return -400.0;
+      const dx = fx - x0, dy = fy - y0, dz = fz - z0;
+      const b00 = z0 * pyx + y0 * px + x0;
+      const b01 = b00 + px, b10 = b00 + pyx, b11 = b10 + px;
+      const c00 = arr[b00] + (arr[b00 + 1] - arr[b00]) * dx;
+      const c01 = arr[b01] + (arr[b01 + 1] - arr[b01]) * dx;
+      const c10 = arr[b10] + (arr[b10 + 1] - arr[b10]) * dx;
+      const c11 = arr[b11] + (arr[b11 + 1] - arr[b11]) * dx;
+      return (c00 + (c01 - c00) * dy) + ((c10 + (c11 - c10) * dy) - (c00 + (c01 - c00) * dy)) * dz;
+    }
+
+    // 1. Compute patch centroid P0 & skull center O -> outward normal N & orthonormal frame (U, V, N)
+    let pCx = 0, pCy = 0, pCz = 0, pCnt = 0;
+    let oCx = 0, oCy = 0, oCz = 0, oCnt = 0;
+    const patchPts = [];
+    for (let z = 0; z < sz; z++) {
+      const wz = z * spZ;
+      for (let y = 0; y < sy; y++) {
+        const wy = y * spY, pRow = (z + 1) * pyx + (y + 1) * px + 1;
+        for (let x = 0; x < sx; x++) {
+          const pi = pRow + x;
+          if (sPatch[pi] >= 0) {
+            const wx = x * spX;
+            pCx += wx; pCy += wy; pCz += wz; pCnt++;
+            patchPts.push(wx, wy, wz);
+          } else if (sOrig[pi] >= 0) {
+            oCx += x * spX; oCy += y * spY; oCz += wz; oCnt++;
+          }
+        }
+      }
+    }
+    if (pCnt < 20) return null;
+    pCx /= pCnt; pCy /= pCnt; pCz /= pCnt;
+    if (oCnt > 20) { oCx /= oCnt; oCy /= oCnt; oCz /= oCnt; }
+    else { oCx = sx * 0.5 * spX; oCy = sy * 0.5 * spY; oCz = sz * 0.5 * spZ; }
+
+    let nx = pCx - oCx, ny = pCy - oCy, nz = pCz - oCz;
+    const nLen = Math.hypot(nx, ny, nz) || 1;
+    nx /= nLen; ny /= nLen; nz /= nLen;
+
+    let upX = 0, upY = 0, upZ = 1;
+    if (Math.abs(nz) > 0.92) { upX = 0; upY = 1; upZ = 0; }
+    let ux = upY * nz - upZ * ny, uy = upZ * nx - upX * nz, uz = upX * ny - upY * nx;
+    const uLen = Math.hypot(ux, uy, uz) || 1;
+    ux /= uLen; uy /= uLen; uz /= uLen;
+    const vx = ny * uz - nz * uy, vy = nz * ux - nx * uz, vz = nx * uy - ny * ux;
+
+    // 2. Project patch points into (U, V, N) to build organic silhouette & heightfield grid
+    let uMin = 1e9, uMax = -1e9, vMin = 1e9, vMax = -1e9, hMinP = 1e9, hMaxP = -1e9;
+    for (let i = 0; i < patchPts.length; i += 3) {
+      const dx = patchPts[i] - pCx, dy = patchPts[i + 1] - pCy, dz = patchPts[i + 2] - pCz;
+      const u = dx * ux + dy * uy + dz * uz;
+      const v = dx * vx + dy * vy + dz * vz;
+      const h = dx * nx + dy * ny + dz * nz;
+      if (u < uMin) uMin = u; if (u > uMax) uMax = u;
+      if (v < vMin) vMin = v; if (v > vMax) vMax = v;
+      if (h < hMinP) hMinP = h; if (h > hMaxP) hMaxP = h;
+    }
+
+    const padUV = flangeMm + wallThickMm + 3.0;
+    const u0 = uMin - padUV, u1 = uMax + padUV;
+    const v0 = vMin - padUV, v1 = vMax + padUV;
+    const widthMm = u1 - u0, heightMm = v1 - v0;
+    const cellStep = Math.max(0.75, Math.min(1.15, Math.max(widthMm, heightMm) / 140));
+    const nu = Math.max(32, Math.min(168, Math.round(widthMm / cellStep)));
+    const nv = Math.max(32, Math.min(168, Math.round(heightMm / cellStep)));
+    const du = widthMm / nu, dv = heightMm / nv;
+
+    // Rasterize defect silhouette into 2D grid, then compute Euclidean distance field to get smooth oval flange!
+    const nCells = nu * nv;
+    const defect2D = new Uint8Array(nCells);
+    for (let i = 0; i < patchPts.length; i += 3) {
+      const dx = patchPts[i] - pCx, dy = patchPts[i + 1] - pCy, dz = patchPts[i + 2] - pCz;
+      const u = dx * ux + dy * uy + dz * uz;
+      const v = dx * vx + dy * vy + dz * vz;
+      const iu = Math.max(0, Math.min(nu - 1, Math.floor((u - u0) / du)));
+      const iv = Math.max(0, Math.min(nv - 1, Math.floor((v - v0) / dv)));
+      defect2D[iv * nu + iu] = 1;
+    }
+
+    // 2D exact distance transform from defect silhouette
+    const dist2D = new Float32Array(nCells);
+    const INF2D = 1e12;
+    for (let i = 0; i < nCells; i++) dist2D[i] = defect2D[i] ? 0 : INF2D;
+    const maxDim = Math.max(nu, nv);
+    const f1 = new Float32Array(maxDim), d1 = new Float32Array(maxDim), v1Buf = new Int32Array(maxDim), z1Buf = new Float32Array(maxDim + 1);
+    for (let iv = 0; iv < nv; iv++) {
+      const row = iv * nu;
+      for (let iu = 0; iu < nu; iu++) f1[iu] = dist2D[row + iu];
+      edt1D(f1, d1, v1Buf, z1Buf, nu, du * du);
+      for (let iu = 0; iu < nu; iu++) dist2D[row + iu] = d1[iu];
+    }
+    for (let iu = 0; iu < nu; iu++) {
+      for (let iv = 0; iv < nv; iv++) f1[iv] = dist2D[iv * nu + iu];
+      edt1D(f1, d1, v1Buf, z1Buf, nv, dv * dv);
+      for (let iv = 0; iv < nv; iv++) dist2D[iv * nu + iu] = Math.sqrt(d1[iv]);
+    }
+
+    // Smooth organic footprint mask: inside defect + flangeMm
+    const footMask = new Uint8Array(nCells);
+    for (let i = 0; i < nCells; i++) if (dist2D[i] <= flangeMm) footMask[i] = 1;
+
+    // 2D distance INSIDE footprint to its outer boundary (for crisp uniform perimeter skirt wall!)
+    const wallDist = new Float32Array(nCells);
+    for (let i = 0; i < nCells; i++) wallDist[i] = footMask[i] ? INF2D : 0;
+    for (let iv = 0; iv < nv; iv++) {
+      const row = iv * nu;
+      for (let iu = 0; iu < nu; iu++) f1[iu] = wallDist[row + iu];
+      edt1D(f1, d1, v1Buf, z1Buf, nu, du * du);
+      for (let iu = 0; iu < nu; iu++) wallDist[row + iu] = d1[iu];
+    }
+    for (let iu = 0; iu < nu; iu++) {
+      for (let iv = 0; iv < nv; iv++) f1[iv] = wallDist[iv * nu + iu];
+      edt1D(f1, d1, v1Buf, z1Buf, nv, dv * dv);
+      for (let iv = 0; iv < nv; iv++) wallDist[iv * nu + iu] = Math.sqrt(d1[iv]);
+    }
+
+    // 3. Build Egg-Crate Waffle Cell Mask (perimeter wall + orthogonal ribs spaced ribSpacingMm apart!)
+    const waffle = new Uint8Array(nCells);
+    const halfWall = wallThickMm * 0.5;
+    const uMid = (u0 + u1) * 0.5, vMid = (v0 + v1) * 0.5;
+    let waffleCnt = 0;
+    for (let iv = 0; iv < nv; iv++) {
+      const vv = v0 + (iv + 0.5) * dv;
+      const distV = Math.abs((((vv - vMid) % ribSpacingMm) + ribSpacingMm * 1.5) % ribSpacingMm - ribSpacingMm * 0.5);
+      const onVRib = distV <= halfWall;
+      for (let iu = 0; iu < nu; iu++) {
+        const gi = iv * nu + iu;
+        if (!footMask[gi]) continue;
+        const uu = u0 + (iu + 0.5) * du;
+        const distU = Math.abs((((uu - uMid) % ribSpacingMm) + ribSpacingMm * 1.5) % ribSpacingMm - ribSpacingMm * 0.5);
+        const onURib = distU <= halfWall;
+        const onRimWall = wallDist[gi] <= wallThickMm + 0.15;
+        if (onRimWall || onURib || onVRib) {
+          waffle[gi] = 1;
+          waffleCnt++;
+        }
+      }
+    }
+    if (waffleCnt < 20) return null;
+
+    // 4. Sample smooth outer skull + implant surface H(iu, iv) at vertex grid (nu+1) x (nv+1)
+    const gnu = nu + 1, gnv = nv + 1, nNodes = gnu * gnv;
+    const H = new Float32Array(nNodes);
+    const validH = new Uint8Array(nNodes);
+    const hSearchTop = hMaxP + 26.0, hSearchBot = hMinP - 38.0, stepH = 0.7;
+    let hSum = 0, hCnt = 0;
+
+    // Only ray-march nodes near footMask (fast!)
+    for (let j = 0; j < gnv; j++) {
+      const vv = v0 + j * dv;
+      const baseX = pCx + vv * vx, baseY = pCy + vv * vy, baseZ = pCz + vv * vz;
+      for (let i = 0; i < gnu; i++) {
+        const c00 = (j < nv && i < nu) ? footMask[j * nu + i] : 0;
+        const c10 = (j < nv && i > 0) ? footMask[j * nu + (i - 1)] : 0;
+        const c01 = (j > 0 && i < nu) ? footMask[(j - 1) * nu + i] : 0;
+        const c11 = (j > 0 && i > 0) ? footMask[(j - 1) * nu + (i - 1)] : 0;
+        if (!(c00 || c10 || c01 || c11)) continue;
+
+        const uu = u0 + i * du;
+        const rx = baseX + uu * ux, ry = baseY + uu * uy, rz = baseZ + uu * uz;
+        let prevV = -400.0, hitH = NaN;
+        for (let h = hSearchTop; h >= hSearchBot; h -= stepH) {
+          const wx = rx + h * nx, wy = ry + h * ny, wz = rz + h * nz;
+          const vp = samplePad(sPatch, wx, wy, wz);
+          const vo = samplePad(sOrig, wx, wy, wz);
+          const vu = vp > vo ? vp : vo;
+          if (prevV < 0 && vu >= 0) {
+            hitH = (h + stepH) - ((-prevV) / Math.max(1e-4, vu - prevV)) * stepH;
+            break;
+          }
+          prevV = vu;
+        }
+        const ni = j * gnu + i;
+        if (!Number.isNaN(hitH)) {
+          H[ni] = hitH; validH[ni] = 1; hSum += hitH; hCnt++;
+        }
+      }
+    }
+    if (hCnt < 20) return null;
+    const hMean = hSum / hCnt;
+    for (let k = 0; k < nNodes; k++) if (!validH[k]) H[k] = hMean;
+
+    // Harmonic fill for any missed edge nodes + 4 gentle smoothing passes
+    const Htmp = new Float32Array(H);
+    for (let pass = 0; pass < 40; pass++) {
+      Htmp.set(H);
+      for (let j = 1; j < gnv - 1; j++) {
+        for (let i = 1; i < gnu - 1; i++) {
+          const ni = j * gnu + i;
+          if (validH[ni]) continue;
+          Htmp[ni] = 0.25 * (H[ni - 1] + H[ni + 1] + H[ni - gnu] + H[ni + gnu]);
+        }
+      }
+      H.set(Htmp);
+    }
+    for (let pass = 0; pass < 4; pass++) {
+      Htmp.set(H);
+      for (let j = 1; j < gnv - 1; j++) {
+        for (let i = 1; i < gnu - 1; i++) {
+          const ni = j * gnu + i;
+          const avg = 0.25 * (H[ni - 1] + H[ni + 1] + H[ni - gnu] + H[ni + gnu]);
+          Htmp[ni] = H[ni] * 0.60 + avg * 0.40;
+        }
+      }
+      H.set(Htmp);
+    }
+
+    // Compute zTop at each vertex node (flat bottom Z=0!)
+    let hMinF = 1e9, hMaxF = -1e9;
+    for (let j = 0; j < gnv; j++) {
+      for (let i = 0; i < gnu; i++) {
+        const ni = j * gnu + i;
+        if (!validH[ni]) continue;
+        if (H[ni] < hMinF) hMinF = H[ni];
+        if (H[ni] > hMaxF) hMaxF = H[ni];
+      }
+    }
+    const zTop = new Float32Array(nNodes);
+    for (let k = 0; k < nNodes; k++) {
+      if (mode === 'concave') {
+        // Concave cradle (exact style of user photo!): rim tall, center dips smoothly, +meshGapMm clearance
+        zTop[k] = Math.max(4.0, (hMaxF - (H[k] + meshGapMm)) + minBaseHeightMm);
+      } else {
+        // Convex positive ribbed dome
+        zTop[k] = Math.max(4.0, (H[k] - hMinF) + minBaseHeightMm);
+      }
+    }
+
+    // 5. Build 100% Watertight Egg-Crate Solid Mesh from waffle[] cells!
+    const botIdx = new Int32Array(nNodes).fill(-1);
+    const topIdx = new Int32Array(nNodes).fill(-1);
+    const vertsList = [];
+    const getVert = (ni, isTop) => {
+      const tbl = isTop ? topIdx : botIdx;
+      if (tbl[ni] >= 0) return tbl[ni];
+      const j = Math.floor(ni / gnu), i = ni - j * gnu;
+      const x = (u0 + i * du) - uMid;
+      const y = (v0 + j * dv) - vMid;
+      const z = isTop ? zTop[ni] : 0.0;
+      const id = vertsList.length / 3;
+      vertsList.push(x, y, z);
+      tbl[ni] = id;
+      return id;
+    };
+
+    const facesList = [];
+    const pushQuad = (a, b, c, d) => { facesList.push(a, b, c, a, c, d); };
+    for (let j = 0; j < nv; j++) {
+      for (let i = 0; i < nu; i++) {
+        if (!waffle[j * nu + i]) continue;
+        const n00 = j * gnu + i, n10 = n00 + 1, n11 = n00 + gnu + 1, n01 = n00 + gnu;
+        // Top (+Z) & Bottom (-Z)
+        pushQuad(getVert(n00, true), getVert(n10, true), getVert(n11, true), getVert(n01, true));
+        pushQuad(getVert(n00, false), getVert(n01, false), getVert(n11, false), getVert(n10, false));
+        // Side walls strictly on waffle=1 -> waffle=0 boundaries!
+        if (j === 0 || !waffle[(j - 1) * nu + i]) {
+          pushQuad(getVert(n00, false), getVert(n10, false), getVert(n10, true), getVert(n00, true));
+        }
+        if (j === nv - 1 || !waffle[(j + 1) * nu + i]) {
+          pushQuad(getVert(n11, false), getVert(n01, false), getVert(n01, true), getVert(n11, true));
+        }
+        if (i === 0 || !waffle[j * nu + (i - 1)]) {
+          pushQuad(getVert(n01, false), getVert(n00, false), getVert(n00, true), getVert(n01, true));
+        }
+        if (i === nu - 1 || !waffle[j * nu + (i + 1)]) {
+          pushQuad(getVert(n10, false), getVert(n11, false), getVert(n11, true), getVert(n10, true));
+        }
+      }
+    }
+
+    function finalizeMesh(vertices, faces) {
+      const nVerts = vertices.length / 3;
+      const vNormals = new Float32Array(nVerts * 3);
+      let vol6 = 0;
+      for (let f = 0; f < faces.length; f += 3) {
+        const i0 = faces[f] * 3, i1 = faces[f + 1] * 3, i2 = faces[f + 2] * 3;
+        const ax = vertices[i0], ay = vertices[i0 + 1], az = vertices[i0 + 2];
+        const bx = vertices[i1], by = vertices[i1 + 1], bz = vertices[i1 + 2];
+        const cx = vertices[i2], cy = vertices[i2 + 1], cz = vertices[i2 + 2];
+        const e1x = bx - ax, e1y = by - ay, e1z = bz - az;
+        const e2x = cx - ax, e2y = cy - ay, e2z = cz - az;
+        const fnx = e1y * e2z - e1z * e2y, fny = e1z * e2x - e1x * e2z, fnz = e1x * e2y - e1y * e2x;
+        vNormals[i0] += fnx; vNormals[i0 + 1] += fny; vNormals[i0 + 2] += fnz;
+        vNormals[i1] += fnx; vNormals[i1 + 1] += fny; vNormals[i1 + 2] += fnz;
+        vNormals[i2] += fnx; vNormals[i2 + 1] += fny; vNormals[i2 + 2] += fnz;
+        vol6 += ax * (by * cz - bz * cy) + ay * (bz * cx - bx * cz) + az * (bx * cy - by * cx);
+      }
+      let minX = 1e9, minY = 1e9, minZ = 1e9, maxX = -1e9, maxY = -1e9, maxZ = -1e9;
+      for (let i = 0, k = 0; i < nVerts; i++, k += 3) {
+        const nl = Math.sqrt(vNormals[k] ** 2 + vNormals[k + 1] ** 2 + vNormals[k + 2] ** 2) || 1;
+        vNormals[k] /= nl; vNormals[k + 1] /= nl; vNormals[k + 2] /= nl;
+        const x = vertices[k], y = vertices[k + 1], z = vertices[k + 2];
+        if (x < minX) minX = x; if (x > maxX) maxX = x;
+        if (y < minY) minY = y; if (y > maxY) maxY = y;
+        if (z < minZ) minZ = z; if (z > maxZ) maxZ = z;
+      }
+      return {
+        vertices, faces, vNormals,
+        min: [minX, minY, minZ], max: [maxX, maxY, maxZ],
+        bounds: [maxX - minX, maxY - minY, maxZ - minZ],
+        volumeCm3: Math.abs(vol6) / 6000.0,
+      };
+    }
+
+    const jigPrint = finalizeMesh(new Float32Array(vertsList), new Uint32Array(facesList));
+
+    // 6. Build Native Bone Rim Test-Fit Ring (Vành xương gốc quanh lỗ khuyết — y hệt hình phải!)
+    // Keep only native skull bone within ringWidthMm of the defect, rotated flat onto Z=0!
+    const ringField = new Float32Array(sOrig.length).fill(-400.0);
+    const ringPosMask = new Uint8Array(sOrig.length);
+    const ringOuterDist = ringWidthMm;
+    for (let z = 0; z < sz; z++) {
+      const wz = z * spZ, dz = wz - pCz;
+      for (let y = 0; y < sy; y++) {
+        const wy = y * spY, dy = wy - pCy, pRow = (z + 1) * pyx + (y + 1) * px + 1;
+        for (let x = 0; x < sx; x++) {
+          const pi = pRow + x;
+          const ov = sOrig[pi];
+          if (ov < -120) continue;
+          const dx = x * spX - pCx;
+          const u = dx * ux + dy * uy + dz * uz;
+          const v = dx * vx + dy * vy + dz * vz;
+          const h = dx * nx + dy * ny + dz * nz;
+          if (h < hMinP - 35.0 || h > hMaxP + 25.0) continue;
+          const iu = Math.floor((u - u0) / du), iv = Math.floor((v - v0) / dv);
+          let dDefect = 1e6;
+          if (iu >= 0 && iu < nu && iv >= 0 && iv < nv) {
+            dDefect = dist2D[iv * nu + iu];
+          } else {
+            // Estimate distance outside 2D box
+            const cu = Math.max(u0, Math.min(u1, u)), cv = Math.max(v0, Math.min(v1, v));
+            const ciu = Math.max(0, Math.min(nu - 1, Math.floor((cu - u0) / du)));
+            const civ = Math.max(0, Math.min(nv - 1, Math.floor((cv - v0) / dv)));
+            dDefect = dist2D[civ * nu + ciu] + Math.hypot(u - cu, v - cv);
+          }
+          if (dDefect <= ringOuterDist) {
+            const fade = Math.min(ov, (ringOuterDist - dDefect) * 120.0);
+            ringField[pi] = fade;
+            if (fade >= 0) ringPosMask[pi] = 1;
+          }
+        }
+      }
+    }
+    const rKeep = keepLargestComponent3D(ringPosMask, pz, py, px);
+    for (let i = 0; i < ringField.length; i++) if (!rKeep[i] && ringField[i] >= 0) ringField[i] = -400.0;
+
+    let ringPrint = null;
+    const rawRing = meshFromPaddedScalar(ringField, sx, sy, sz, spX, spY, spZ, 3);
+    if (rawRing) {
+      // Transform rawRing into (U, V, N) print-bed coordinates sitting flat at Z = 0!
+      const rv = new Float32Array(rawRing.vertices.length);
+      let rMinZ = 1e9;
+      for (let i = 0; i < rv.length; i += 3) {
+        const dx = rawRing.vertices[i] - pCx, dy = rawRing.vertices[i + 1] - pCy, dz = rawRing.vertices[i + 2] - pCz;
+        const u = dx * ux + dy * uy + dz * uz;
+        const v = dx * vx + dy * vy + dz * vz;
+        const h = dx * nx + dy * ny + dz * nz;
+        rv[i] = u - uMid;
+        rv[i + 1] = v - vMid;
+        rv[i + 2] = h;
+        if (h < rMinZ) rMinZ = h;
+      }
+      for (let i = 2; i < rv.length; i += 3) rv[i] -= rMinZ;
+      ringPrint = finalizeMesh(rv, rawRing.faces);
+    }
+
+    // 7. Side-by-side 3D preview meshes (just like Bambu Studio / PrusaSlicer build plate!)
+    const gapX = 16.0;
+    const offsetJigX = ringPrint ? -(jigPrint.bounds[0] * 0.5 + gapX * 0.5) : 0;
+    const offsetRingX = ringPrint ? (ringPrint.bounds[0] * 0.5 + gapX * 0.5) : 0;
+    const shiftMeshX = (m, dx) => {
+      const v = new Float32Array(m.vertices.length);
+      for (let i = 0; i < v.length; i += 3) { v[i] = m.vertices[i] + dx; v[i + 1] = m.vertices[i + 1]; v[i + 2] = m.vertices[i + 2]; }
+      return finalizeMesh(v, m.faces);
+    };
+
+    return {
+      jigPrint,
+      ringPrint,
+      jigPreview: shiftMeshX(jigPrint, offsetJigX),
+      ringPreview: ringPrint ? shiftMeshX(ringPrint, offsetRingX) : null,
+      meta: {
+        mode,
+        meshGapMm,
+        ribSpacingMm,
+        wallThickMm,
+        flangeMm,
+        ringWidthMm,
+        jigBounds: jigPrint.bounds.map((x) => Math.round(x * 10) / 10),
+        jigVolCm3: Math.round(jigPrint.volumeCm3 * 10) / 10,
+        ringVolCm3: ringPrint ? Math.round(ringPrint.volumeCm3 * 10) / 10 : 0,
+      },
+    };
+  }
+
   // #4: Exact 3D Rim Fit Deviation Heatmap (Felzenszwalb-Huttenlocher 3-pass exact Euclidean Distance Transform)
   function edt1D(f, d, v, z, n, sp2) {
     let k = 0;
@@ -4843,7 +5323,7 @@
   // 8. DUAL-MESH MULTI-COLOR WEBGL 3D VIEWER (+ RIM HEATMAP & SPINE SEGMENTS)
   // =========================================================================
   let gl = null, glProg = null, glHasUint32 = false;
-  const glMeshes = { orig: null, origLod: null, patch: null, full: null };
+  const glMeshes = { orig: null, origLod: null, patch: null, full: null, jig: null, jigRing: null };
   let glVertebraSlots = [];
 
   function initWebGL() {
@@ -5129,9 +5609,78 @@
       } else {
         drawGLSlot(glMeshes.full || activeOrigBuf, ivory, false);
       }
+    } else if (state.viewLayer === 'jig') {
+      const jigLightGray = isLight ? [0.76, 0.79, 0.82] : [0.87, 0.89, 0.92];
+      drawGLSlot(glMeshes.jig, jigLightGray, false);
+      drawGLSlot(glMeshes.jigRing, ivory, false);
     } else {
       drawGLSlot(activeOrigBuf, ivory, false);
     }
+  }
+
+  function clearJigState() {
+    state.jig = null;
+    freeGLSlot('jig');
+    freeGLSlot('jigRing');
+    if ($('btnExportJig')) $('btnExportJig').disabled = true;
+    if ($('btnExportRing')) $('btnExportRing').disabled = true;
+    if ($('jigMetaInfo')) {
+      $('jigMetaInfo').textContent = 'Tạo đồng thời 2 mảnh in 3D đáy phẳng (Z=0, không cần support): khuôn sườn caro uốn lưới + vành xương gốc thử khít.';
+    }
+  }
+
+  function setActiveLayerButtons(layer) {
+    document.querySelectorAll('.layer-btn').forEach((b) => {
+      b.className = (b.dataset.layer === layer)
+        ? 'layer-btn px-2 py-1 rounded-md text-xs font-medium bg-[var(--primary)] text-[var(--primary-foreground)]'
+        : 'layer-btn px-2 py-1 rounded-md text-xs font-medium bg-[var(--content)] text-[var(--foreground)] border border-[var(--border)]';
+    });
+  }
+
+  function generateAndShowJig(switchView = false) {
+    if (!state.editFields || state.appMode !== 'skull') return false;
+    const t0 = performance.now();
+    const res = buildWaffleJigAndRimRing(state.editFields, state.jigOpts);
+    const dt = Math.round(performance.now() - t0);
+    if (!res || !res.jigPrint) {
+      showStatus('Chưa có vùng khuyết sọ hợp lệ để dựng bộ khuôn uốn lưới.', 'error');
+      return false;
+    }
+    state.jig = res;
+
+    // Dedicated centered bounding frame for the side-by-side print bed preview
+    const jp = res.jigPreview, rp = res.ringPreview;
+    const minX = rp ? Math.min(jp.min[0], rp.min[0]) : jp.min[0];
+    const minY = rp ? Math.min(jp.min[1], rp.min[1]) : jp.min[1];
+    const minZ = rp ? Math.min(jp.min[2], rp.min[2]) : jp.min[2];
+    const maxX = rp ? Math.max(jp.max[0], rp.max[0]) : jp.max[0];
+    const maxY = rp ? Math.max(jp.max[1], rp.max[1]) : jp.max[1];
+    const maxZ = rp ? Math.max(jp.max[2], rp.max[2]) : jp.max[2];
+    const jigFrame = {
+      cx: (minX + maxX) * 0.5,
+      cy: (minY + maxY) * 0.5,
+      cz: (minZ + maxZ) * 0.5,
+      scale: 1.72 / Math.max(maxX - minX, maxY - minY, maxZ - minZ, 1e-4),
+    };
+    createGLSlot('jig', jp, jigFrame);
+    createGLSlot('jigRing', rp, jigFrame);
+
+    $('btnExportJig').disabled = !res.jigPrint;
+    $('btnExportRing').disabled = !res.ringPrint;
+    const jB = res.jigPrint.bounds;
+    const jVol = res.jigPrint.volumeCm3.toFixed(1);
+    const rVol = res.ringPrint ? res.ringPrint.volumeCm3.toFixed(1) : '0';
+    const modeTxt = res.meta.mode === 'concave' ? 'Âm (lõm)' : 'Dương (lồi)';
+    $('jigMetaInfo').textContent = `Khuôn ${modeTxt}: ${jB[0].toFixed(0)}×${jB[1].toFixed(0)}×${jB[2].toFixed(0)}mm (${jVol} cm³) · Vành xương: ${rVol} cm³ · Đáy Z=0 · ${dt}ms`;
+
+    if (switchView) {
+      state.viewLayer = 'jig';
+      setActiveLayerButtons('jig');
+      state.cam = { yaw: -0.35, pitch: 0.58, dist: 2.25, panX: 0, panY: 0 };
+      setEditTool('orbit');
+    }
+    renderGL();
+    return true;
   }
 
   // =========================================================================
@@ -5296,6 +5845,9 @@
     state.patchedFullMesh = null;
     freeGLSlot('full');
     if (state.viewLayer === 'full') ensurePatchedFullMesh();
+
+    clearJigState();
+    if (state.viewLayer === 'jig') generateAndShowJig(false);
 
     refreshMeshStatsUI(label);
     drawSlice();
@@ -6309,9 +6861,11 @@
         state.undoStack.length = 0; state.redoStack.length = 0;
         state.sym.meanRimShiftMm = res.meanRimShiftMm || 0;
         clearVertebraSplit(true);
+        clearJigState();
 
         updateUndoButtons();
         uploadAllMeshesToGL(false);
+        if (state.viewLayer === 'jig' && state.appMode === 'skull') generateAndShowJig(false);
         refreshMeshStatsUI(`${dt} ms`);
         drawSlice();
         renderGL();
@@ -6497,6 +7051,44 @@
   $('sliderHoleSpacing').addEventListener('change', rebuildAll);
   $('chkFixationTabs').addEventListener('change', (e) => { state.sym.fixationTabs = e.target.checked; rebuildAll(); });
 
+  // Titanium Mesh Bending Kit (Waffle Contour Jig + Native Bone Rim Ring)
+  $('selectJigMode').addEventListener('change', (e) => {
+    state.jigOpts.mode = e.target.value;
+    if (state.jig || state.viewLayer === 'jig') generateAndShowJig(false);
+  });
+  $('sliderJigGap').addEventListener('input', (e) => {
+    state.jigOpts.meshGapMm = Number(e.target.value);
+    $('valJigGap').textContent = `${state.jigOpts.meshGapMm.toFixed(2)} mm`;
+  });
+  $('sliderJigGap').addEventListener('change', () => {
+    if (state.jig || state.viewLayer === 'jig') generateAndShowJig(false);
+  });
+  $('sliderJigRib').addEventListener('input', (e) => {
+    state.jigOpts.ribSpacingMm = Number(e.target.value);
+    $('valJigRib').textContent = `${state.jigOpts.ribSpacingMm} mm`;
+  });
+  $('sliderJigRib').addEventListener('change', () => {
+    if (state.jig || state.viewLayer === 'jig') generateAndShowJig(false);
+  });
+  $('sliderJigRing').addEventListener('input', (e) => {
+    state.jigOpts.ringWidthMm = Number(e.target.value);
+    $('valJigRing').textContent = `${state.jigOpts.ringWidthMm} mm`;
+  });
+  $('sliderJigRing').addEventListener('change', () => {
+    if (state.jig || state.viewLayer === 'jig') generateAndShowJig(false);
+  });
+  $('btnBuildJig').addEventListener('click', () => { generateAndShowJig(true); });
+  $('btnExportJig').addEventListener('click', () => {
+    if (!state.jig || !state.jig.jigPrint) return;
+    const modeSlug = state.jigOpts.mode === 'concave' ? 'am' : 'duong';
+    const gapSlug = state.jigOpts.meshGapMm.toFixed(2).replace('.', '_');
+    exportBinarySTL(state.jig.jigPrint, `khuon_suon_caro_${modeSlug}_${gapSlug}mm.stl`);
+  });
+  $('btnExportRing').addEventListener('click', () => {
+    if (!state.jig || !state.jig.ringPrint) return;
+    exportBinarySTL(state.jig.ringPrint, `vanh_xuong_thu_khit_${state.jigOpts.ringWidthMm}mm.stl`);
+  });
+
   $('sliderHuMin').addEventListener('input', (e) => { state.huMin = Number(e.target.value); $('valHuMin').textContent = `${state.huMin} HU`; drawSlice(); });
   $('sliderHuMin').addEventListener('change', rebuildAll);
   $('sliderSigma').addEventListener('input', (e) => { state.gaussianSigma = Number(e.target.value); $('valSigma').textContent = state.gaussianSigma.toFixed(2); });
@@ -6531,15 +7123,24 @@
 
   document.querySelectorAll('.layer-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
+      const prevLayer = state.viewLayer;
       state.viewLayer = btn.dataset.layer;
       if (state.viewLayer === 'full') ensurePatchedFullMesh();
+      if (state.viewLayer === 'jig') {
+        if (!state.jig) {
+          generateAndShowJig(true);
+          return;
+        }
+        if (prevLayer !== 'jig') {
+          state.cam = { yaw: -0.35, pitch: 0.58, dist: 2.25, panX: 0, panY: 0 };
+          setEditTool('orbit');
+        }
+      } else if (prevLayer === 'jig') {
+        state.cam = { yaw: 0.0, pitch: 0.04, dist: 2.35, panX: 0, panY: 0 };
+      }
       if (state.viewLayer === 'patch') setEditTargetBoth('patch');
       else if (state.viewLayer === 'orig') setEditTargetBoth('orig');
-      document.querySelectorAll('.layer-btn').forEach((b) => {
-        b.className = (b === btn)
-          ? 'layer-btn px-2 py-1 rounded-md text-xs font-medium bg-[var(--primary)] text-[var(--primary-foreground)]'
-          : 'layer-btn px-2 py-1 rounded-md text-xs font-medium bg-[var(--content)] text-[var(--foreground)] border border-[var(--border)]';
-      });
+      setActiveLayerButtons(state.viewLayer);
       renderGL();
     });
   });
