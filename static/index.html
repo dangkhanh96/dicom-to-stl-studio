@@ -271,7 +271,15 @@
                 <label for="sliderZMin" class="text-[var(--muted-foreground)]">Cắt đáy vùng vá (bỏ hàm/cổ)</label>
                 <span id="valZMin" class="font-mono font-semibold tabular-nums">35%</span>
               </div>
-              <input id="sliderZMin" type="range" min="0" max="80" step="5" value="35" class="w-full" />
+              <input id="sliderZMin" type="range" min="0" max="80" step="1" value="35" class="w-full" />
+            </div>
+
+            <div class="space-y-0.5">
+              <div class="flex justify-between text-xs">
+                <label for="sliderZPitch" class="text-[var(--muted-foreground)]">Nghiêng nền sọ Sagittal (Pitch)</label>
+                <span id="valZPitch" class="font-mono font-semibold tabular-nums">0.0°</span>
+              </div>
+              <input id="sliderZPitch" type="range" min="-35" max="35" step="0.5" value="0" class="w-full" />
             </div>
 
             <label class="flex items-start gap-2 text-xs cursor-pointer pt-1">
@@ -371,13 +379,14 @@
       <!-- Right Viewports Column (8 cols) -->
       <section class="lg:col-span-8 grid grid-cols-1 md:grid-cols-2 gap-4">
 
-        <!-- 2D CT Slice Viewer with Live Symmetry Axis + 2D Slice Editor -->
+        <!-- 2D CT Slice Viewer with Live 3-Plane Symmetry Axis + 2D Slice Editor -->
         <div class="rounded-xl bg-[var(--card)] border border-[var(--border)] p-3.5 flex flex-col gap-2.5">
           <div class="flex flex-wrap items-center justify-between gap-2">
-            <div class="flex items-center gap-1">
+            <div class="flex flex-wrap items-center gap-1">
               <button data-axis="axial" class="axis-btn px-2 py-1 rounded-md text-xs font-medium bg-[var(--primary)] text-[var(--primary-foreground)]">Axial</button>
               <button data-axis="coronal" class="axis-btn px-2 py-1 rounded-md text-xs font-medium bg-[var(--content)] text-[var(--foreground)] border border-[var(--border)]">Coronal</button>
               <button data-axis="sagittal" class="axis-btn px-2 py-1 rounded-md text-xs font-medium bg-[var(--content)] text-[var(--foreground)] border border-[var(--border)]">Sagittal</button>
+              <button data-axis="mpr" class="axis-btn skull-only px-2 py-1 rounded-md text-xs font-medium bg-[var(--content)] text-[var(--foreground)] border border-[var(--border)]" title="Xem và kéo chỉnh trục đối xứng đồng thời trên cả 3 mặt phẳng">3 mặt</button>
             </div>
             <div class="flex items-center gap-2">
               <select id="selectEditTarget2D" title="Chọn đối tượng sửa trên ảnh CT 2D" class="skull-only px-2 py-1 rounded-md text-xs font-medium bg-[var(--content)] border border-[var(--border)] text-[var(--foreground)]">
@@ -391,11 +400,12 @@
             </div>
           </div>
 
-          <!-- 2D CT Editing Toolbar -->
+          <!-- 2D CT Editing & Symmetry Toolbar -->
           <div class="rounded-lg bg-[var(--content)] border border-[var(--border)] p-2 space-y-2">
             <div class="flex flex-wrap items-center justify-between gap-1">
               <div class="flex flex-wrap items-center gap-1">
                 <button data-tool2d="view" class="tool2d-btn px-2 py-1 rounded text-xs font-medium bg-[var(--primary)] text-[var(--primary-foreground)]">Xem / Đo HU</button>
+                <button data-tool2d="sym2d" class="tool2d-btn skull-only px-2 py-1 rounded text-xs font-medium bg-[var(--card)] text-[var(--foreground)] border border-[var(--border)]">Chỉnh trục ĐX</button>
                 <button data-tool2d="erase2d" class="tool2d-btn px-2 py-1 rounded text-xs font-medium bg-[var(--card)] text-[var(--foreground)] border border-[var(--border)]">Cọ xóa 2D</button>
                 <button data-tool2d="lasso2d" class="tool2d-btn px-2 py-1 rounded text-xs font-medium bg-[var(--card)] text-[var(--foreground)] border border-[var(--border)]">Khoanh xóa 2D</button>
                 <button data-tool2d="paint2d" class="tool2d-btn px-2 py-1 rounded text-xs font-medium bg-[var(--card)] text-[var(--foreground)] border border-[var(--border)]">Tô thêm 2D</button>
@@ -418,6 +428,14 @@
                 </select>
               </div>
             </div>
+
+            <div id="sym2dOptionsBar" class="hidden skull-only flex flex-wrap items-center justify-between gap-1.5 pt-1.5 border-t border-[var(--border)] text-xs">
+              <span id="sym2dHintText" class="text-[var(--muted-foreground)]">Kéo tâm đường đỏ/cam để dịch · Kéo 2 chấm tròn đầu trục để xoay</span>
+              <div class="flex items-center gap-1">
+                <button id="btnSetSagittalMid" type="button" title="Đặt lát Sagittal đang xem làm trục giữa đối xứng (Offset X)" class="px-2 py-0.5 rounded bg-[var(--card)] border border-[var(--border)] hover:border-[var(--primary)] text-[var(--foreground)]">Đặt giữa (Sag)</button>
+                <button id="btnResetSymAngles" type="button" title="Đặt lại góc Yaw, Roll, Pitch về 0°" class="px-2 py-0.5 rounded bg-[var(--card)] border border-[var(--border)] hover:border-[var(--warning)] text-[var(--foreground)]">0°</button>
+              </div>
+            </div>
           </div>
 
           <div id="sliceContainer" class="relative rounded-lg overflow-hidden border border-[var(--border)] aspect-square w-full bg-black flex items-center justify-center">
@@ -429,10 +447,52 @@
             <div id="sliceCounter" class="absolute top-2 right-2 px-2 py-0.5 rounded bg-black/75 text-white text-xs font-mono tabular-nums pointer-events-none">
               0 / 0
             </div>
+
+            <!-- 3-Plane Interactive MPR Grid (Axial + Coronal + Sagittal + Live Telemetry) -->
+            <div id="mprGrid" class="hidden absolute inset-0 grid grid-cols-2 grid-rows-2 gap-1 p-1 bg-[var(--content)]">
+              <div id="mprAxialWrap" class="relative rounded overflow-hidden bg-black border border-[var(--border)] flex items-center justify-center">
+                <canvas id="mprAxialCanvas" class="max-w-full max-h-full"></canvas>
+                <canvas id="mprAxialHud" class="absolute inset-0 w-full h-full pointer-events-none"></canvas>
+                <div class="absolute top-1 left-1 px-1.5 py-0.5 rounded bg-black/75 text-white text-[10px] font-semibold pointer-events-none">Axial · X / Yaw</div>
+                <div id="mprAxialBadge" class="absolute bottom-1 right-1 px-1.5 py-0.5 rounded bg-black/75 text-white text-[10px] font-mono tabular-nums pointer-events-none">0/0</div>
+              </div>
+              <div id="mprCoronalWrap" class="relative rounded overflow-hidden bg-black border border-[var(--border)] flex items-center justify-center">
+                <canvas id="mprCoronalCanvas" class="max-w-full max-h-full"></canvas>
+                <canvas id="mprCoronalHud" class="absolute inset-0 w-full h-full pointer-events-none"></canvas>
+                <div class="absolute top-1 left-1 px-1.5 py-0.5 rounded bg-black/75 text-white text-[10px] font-semibold pointer-events-none">Coronal · X / Roll</div>
+                <div id="mprCoronalBadge" class="absolute bottom-1 right-1 px-1.5 py-0.5 rounded bg-black/75 text-white text-[10px] font-mono tabular-nums pointer-events-none">0/0</div>
+              </div>
+              <div id="mprSagittalWrap" class="relative rounded overflow-hidden bg-black border border-[var(--border)] flex items-center justify-center">
+                <canvas id="mprSagittalCanvas" class="max-w-full max-h-full"></canvas>
+                <canvas id="mprSagittalHud" class="absolute inset-0 w-full h-full pointer-events-none"></canvas>
+                <div class="absolute top-1 left-1 px-1.5 py-0.5 rounded bg-black/75 text-white text-[10px] font-semibold pointer-events-none">Sagittal · Z / Pitch</div>
+                <div id="mprSagittalBadge" class="absolute bottom-1 right-1 px-1.5 py-0.5 rounded bg-black/75 text-white text-[10px] font-mono tabular-nums pointer-events-none">0/0</div>
+              </div>
+              <div id="mprInfoTile" class="rounded bg-[var(--card)] border border-[var(--border)] p-2.5 flex flex-col justify-between text-xs overflow-hidden">
+                <div class="space-y-1">
+                  <div class="font-semibold text-[var(--primary)] text-[11px] uppercase tracking-wider">Căn trục đối xứng 3 mặt</div>
+                  <div class="grid grid-cols-2 gap-x-2 gap-y-0.5 font-mono text-[11px] tabular-nums">
+                    <span class="text-[var(--muted-foreground)]">Offset X:</span><span id="mprValX" class="font-semibold text-right">0.0 mm</span>
+                    <span class="text-[var(--muted-foreground)]">Yaw (Ax):</span><span id="mprValYaw" class="font-semibold text-right">0.0°</span>
+                    <span class="text-[var(--muted-foreground)]">Roll (Co):</span><span id="mprValRoll" class="font-semibold text-right">0.0°</span>
+                    <span class="text-[var(--muted-foreground)]">Pitch (Sa):</span><span id="mprValPitch" class="font-semibold text-right">0.0°</span>
+                    <span class="text-[var(--muted-foreground)]">Cắt đáy Z:</span><span id="mprValZ" class="font-semibold text-right">35%</span>
+                  </div>
+                </div>
+                <div class="space-y-1.5 pt-1 border-t border-[var(--border)]">
+                  <button id="btnMprAutoSym" type="button" class="w-full py-1 px-2 rounded text-[11px] font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90">Tự động căn 3 mặt</button>
+                  <div class="grid grid-cols-2 gap-1">
+                    <button id="btnMprSnapMid" type="button" class="py-1 px-1.5 rounded text-[10px] font-medium bg-[var(--content)] border border-[var(--border)] hover:border-[var(--primary)]">Đặt giữa Sag</button>
+                    <button id="btnMprResetAngles" type="button" class="py-1 px-1.5 rounded text-[10px] font-medium bg-[var(--content)] border border-[var(--border)] hover:border-[var(--warning)]">Đặt lại 0°</button>
+                  </div>
+                  <div class="text-[10px] text-[var(--muted-foreground)] leading-tight">Kéo chấm tròn để xoay · Cuộn chuột trên từng ô để đổi lát</div>
+                </div>
+              </div>
+            </div>
           </div>
 
           <div class="space-y-2">
-            <div class="flex items-center gap-2">
+            <div id="singleSliceSliderRow" class="flex items-center gap-2">
               <span class="text-xs text-[var(--muted-foreground)] shrink-0">Lát cắt</span>
               <input id="sliderSlice" type="range" min="0" max="0" value="0" class="w-full" />
             </div>
@@ -566,6 +626,7 @@
     volume: null,          // { data: Float32Array, nz, ny, nx, dz, dy, dx, huMin, huMax, name }
     axis: 'axial',
     sliceIndex: 0,
+    mprIndices: { axial: 0, coronal: 0, sagittal: 0 },
     wl: 400,
     ww: 1800,
     huMin: 300,
@@ -581,6 +642,7 @@
       offsetX: 0.0,        // mm relative to volume center X
       yawDeg: 0.0,         // axial rotation deg
       rollDeg: 0.0,        // coronal tilt deg
+      zPitchDeg: 0.0,      // sagittal anterior-posterior base cut tilt deg
       defectSide: 'right', // 'right' (+X) or 'left' (-X)
       zMinFrac: 0.35,      // vertical ROI lower cut (excludes jaw/neck)
       rimFitFlush: true,   // 360° harmonic rim-locked flush warping (prevents sunken patch!)
@@ -1788,6 +1850,9 @@
     const invX = 1 / spX, invY = 1 / spY, invZ = 1 / spZ;
     const wantRight = opts.sym.defectSide === 'right';
     const zMinIdx = Math.floor(opts.sym.zMinFrac * sz);
+    const zCutBaseMm = opts.sym.zMinFrac * ((sz - 1) * spZ);
+    const tanPitch = Math.tan((opts.sym.zPitchDeg || 0) * Math.PI / 180);
+    const aboveZCut = (pyMm, pzMm) => pzMm >= (zCutBaseMm + (pyMm - cy) * tanPitch);
 
     const mirroredHU = new Float32Array(total); mirroredHU.fill(-1000);
     const mirroredBone = new Uint8Array(total);
@@ -1822,10 +1887,11 @@
 
       mirroredHU.fill(-1000);
       mirroredBone.fill(0);
-      for (let z = zMinIdx; z < sz; z++) {
+      for (let z = 0; z < sz; z++) {
         const pzMm = z * spZ, vz = pzMm - oz;
         for (let y = 0; y < sy; y++) {
           const pyMm = y * spY, vy = pyMm - oy;
+          if (!aboveZCut(pyMm, pzMm)) continue;
           const row = z * syx + y * sx;
           for (let x = 0; x < sx; x++) {
             const pxMm = x * spX;
@@ -1872,10 +1938,12 @@
 
     // 5. Isolate the single largest cranial defect ROI (excluding face/jaw/neck)
     const mirDefectSide = new Uint8Array(total);
-    for (let z = zMinIdx; z < sz; z++) {
-      const zm = z * spZ - cz;
+    for (let z = 0; z < sz; z++) {
+      const pzMm = z * spZ, zm = pzMm - cz;
       for (let y = 0; y < sy; y++) {
-        const ym = y * spY - cy, row = z * syx + y * sx;
+        const pyMm = y * spY;
+        if (!aboveZCut(pyMm, pzMm)) continue;
+        const ym = pyMm - cy, row = z * syx + y * sx;
         for (let x = 0; x < sx; x++) {
           if (!mirroredBone[row + x]) continue;
           const sd = (x * spX - cx) * nxN + ym * nyN + zm * nzN;
@@ -1907,10 +1975,12 @@
       const patchPosMask = new Uint8Array(pTotal);
       patchMask = new Uint8Array(total);
 
-      for (let z = zMinIdx; z < sz; z++) {
-        const zm = z * spZ - cz;
+      for (let z = 0; z < sz; z++) {
+        const pzMm = z * spZ, zm = pzMm - cz;
         for (let y = 0; y < sy; y++) {
-          const ym = y * spY - cy, row = z * syx + y * sx, pRow = (z + 1) * pyx + (y + 1) * px + 1;
+          const pyMm = y * spY;
+          if (!aboveZCut(pyMm, pzMm)) continue;
+          const ym = pyMm - cy, row = z * syx + y * sx, pRow = (z + 1) * pyx + (y + 1) * px + 1;
           for (let x = 0; x < sx; x++) {
             const idx = row + x;
             if (!defectROI[idx]) continue;
@@ -2088,19 +2158,89 @@
   }
 
   // =========================================================================
-  // 7. 2D CT VIEWER WITH LIVE SYMMETRY AXIS + PATCH OVERLAY
+  // 7. 2D CT VIEWER + 3-PLANE MPR WITH LIVE INTERACTIVE SYMMETRY HANDLES
   // =========================================================================
   let lastSliceMeta = null;
+  const mprMeta = { axial: null, coronal: null, sagittal: null };
 
-  function drawSlice() {
-    const canvas = $('sliceCanvas');
-    const ctx = canvas.getContext('2d');
+  function computePlaneOverlayGeom(vol, axis, idx) {
+    const [nxN, nyN, nzN] = getPlaneNormal(state.sym.yawDeg, state.sym.rollDeg);
+    const cx = (vol.nx - 1) * 0.5 * vol.dx + state.sym.offsetX;
+    const cy = (vol.ny - 1) * 0.5 * vol.dy;
+    const cz = (vol.nz - 1) * 0.5 * vol.dz;
+    const zCutBaseMm = state.sym.zMinFrac * ((vol.nz - 1) * vol.dz);
+    const tanPitch = Math.tan((state.sym.zPitchDeg || 0) * Math.PI / 180);
+
+    let w, h;
+    if (axis === 'axial') { w = vol.nx; h = vol.ny; }
+    else if (axis === 'coronal') { w = vol.nx; h = vol.nz; }
+    else { w = vol.ny; h = vol.nz; }
+
+    let redLine = null, amberLine = null, sagDeltaXMm = 0;
+
+    if (axis === 'axial' && Math.abs(nxN) > 0.1) {
+      const zm = idx * vol.dz - cz;
+      const xTop = (cx - (((0 - cy) * nyN) + zm * nzN) / nxN) / vol.dx;
+      const xBot = (cx - ((((vol.ny - 1) * vol.dy - cy) * nyN) + zm * nzN) / nxN) / vol.dx;
+      redLine = { x0: xTop, y0: 0, x1: xBot, y1: h };
+    } else if (axis === 'coronal' && Math.abs(nxN) > 0.1) {
+      const ym = idx * vol.dy - cy;
+      const xTop = (cx - (ym * nyN + (((vol.nz - 1) * vol.dz - cz) * nzN)) / nxN) / vol.dx;
+      const xBot = (cx - (ym * nyN + ((0 - cz) * nzN)) / nxN) / vol.dx;
+      redLine = { x0: xTop, y0: 0, x1: xBot, y1: h };
+      const zCutMm = zCutBaseMm + ym * tanPitch;
+      const zRow = (vol.nz - 1) - zCutMm / vol.dz;
+      amberLine = { x0: 0, y0: zRow, x1: w, y1: zRow };
+    } else if (axis === 'sagittal') {
+      const zLeftMm = zCutBaseMm + (0 - cy) * tanPitch;
+      const zRightMm = zCutBaseMm + ((vol.ny - 1) * vol.dy - cy) * tanPitch;
+      amberLine = {
+        x0: 0, y0: (vol.nz - 1) - zLeftMm / vol.dz,
+        x1: w, y1: (vol.nz - 1) - zRightMm / vol.dz,
+      };
+      const xMm = idx * vol.dx;
+      sagDeltaXMm = xMm - cx;
+      // Exact intersection of tilted mid-sagittal plane with this Sagittal slice
+      if (Math.hypot(nyN, nzN) > 0.012) {
+        const rhs = -(xMm - cx) * nxN;
+        const maxY = (vol.ny - 1) * vol.dy, maxZ = (vol.nz - 1) * vol.dz;
+        const pts = [];
+        if (Math.abs(nzN) > 1e-4) {
+          for (const yEdge of [0, maxY]) {
+            const zVal = cz + (rhs - (yEdge - cy) * nyN) / nzN;
+            if (zVal >= -1e-3 && zVal <= maxZ + 1e-3) pts.push([yEdge / vol.dy, (vol.nz - 1) - zVal / vol.dz]);
+          }
+        }
+        if (Math.abs(nyN) > 1e-4) {
+          for (const zEdge of [0, maxZ]) {
+            const yVal = cy + (rhs - (zEdge - cz) * nzN) / nyN;
+            if (yVal >= -1e-3 && yVal <= maxY + 1e-3) pts.push([yVal / vol.dy, (vol.nz - 1) - zEdge / vol.dz]);
+          }
+        }
+        // Deduplicate corner hits & pick the 2 farthest endpoints
+        if (pts.length >= 2) {
+          let bestA = pts[0], bestB = pts[1], bestD = -1;
+          for (let i = 0; i < pts.length; i++)
+            for (let j = i + 1; j < pts.length; j++) {
+              const d = Math.hypot(pts[i][0] - pts[j][0], pts[i][1] - pts[j][1]);
+              if (d > bestD) { bestD = d; bestA = pts[i]; bestB = pts[j]; }
+            }
+          if (bestD > 2) redLine = { x0: bestA[0], y0: bestA[1], x1: bestB[0], y1: bestB[1] };
+        }
+      }
+    }
+    return { w, h, redLine, amberLine, sagDeltaXMm, cx, cy, cz, zCutBaseMm, tanPitch };
+  }
+
+  function renderSliceToCanvas(canvas, axis, sliceIdx) {
     const vol = state.volume;
-    if (!vol) return;
+    if (!vol || !canvas) return null;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
 
     let w, h, maxIdx, physW, physH;
-    if (state.axis === 'axial') { w = vol.nx; h = vol.ny; maxIdx = vol.nz - 1; physW = vol.nx * vol.dx; physH = vol.ny * vol.dy; }
-    else if (state.axis === 'coronal') { w = vol.nx; h = vol.nz; maxIdx = vol.ny - 1; physW = vol.nx * vol.dx; physH = vol.nz * vol.dz; }
+    if (axis === 'axial') { w = vol.nx; h = vol.ny; maxIdx = vol.nz - 1; physW = vol.nx * vol.dx; physH = vol.ny * vol.dy; }
+    else if (axis === 'coronal') { w = vol.nx; h = vol.nz; maxIdx = vol.ny - 1; physW = vol.nx * vol.dx; physH = vol.nz * vol.dz; }
     else { w = vol.ny; h = vol.nz; maxIdx = vol.nx - 1; physW = vol.ny * vol.dy; physH = vol.nz * vol.dz; }
 
     if (physW >= physH) {
@@ -2111,28 +2251,22 @@
       canvas.style.width = `${Math.max(18, Math.min(100, (physW / physH) * 100)).toFixed(1)}%`;
     }
 
-    const idx = Math.max(0, Math.min(maxIdx, state.sliceIndex));
-    state.sliceIndex = idx;
-    $('sliderSlice').max = String(maxIdx);
-    $('sliderSlice').value = String(idx);
-    $('sliceCounter').textContent = `${idx + 1} / ${maxIdx + 1}`;
-
+    const idx = Math.max(0, Math.min(maxIdx, Math.round(sliceIdx)));
     canvas.width = w; canvas.height = h;
     const img = ctx.createImageData(w, h);
     const out = img.data;
     const low = state.wl - state.ww / 2, invW = 255 / state.ww;
     const nyx = vol.ny * vol.nx;
     const pm = state.patchMaskInfo;
-    lastSliceMeta = { w, h, idx, axis: state.axis };
-
     const ef = state.editFields;
     const efPx = ef ? ef.sx + 2 : 0, efPyx = ef ? (ef.sy + 2) * efPx : 0;
+    const isSkull = state.appMode === 'skull';
 
     for (let row = 0; row < h; row++) {
       for (let col = 0; col < w; col++) {
         let vx, vy, vz;
-        if (state.axis === 'axial') { vz = idx; vy = row; vx = col; }
-        else if (state.axis === 'coronal') { vz = vol.nz - 1 - row; vy = idx; vx = col; }
+        if (axis === 'axial') { vz = idx; vy = row; vx = col; }
+        else if (axis === 'coronal') { vz = vol.nz - 1 - row; vy = idx; vx = col; }
         else { vz = vol.nz - 1 - row; vy = col; vx = idx; }
 
         const hu = vol.data[vz * nyx + vy * vol.nx + vx];
@@ -2140,7 +2274,6 @@
         const p = (row * w + col) * 4;
 
         let isPatch = false, isOrigBone = false;
-        const isSkull = state.appMode === 'skull';
         if (state.overlayMask) {
           if (ef) {
             const ex = Math.min(ef.sx - 1, (vx / ef.step) | 0);
@@ -2176,48 +2309,280 @@
     }
     ctx.putImageData(img, 0, 0);
 
-    // Draw live symmetry axis line ONLY in Skull mode
-    if (state.appMode === 'skull' && state.sym.showLine) {
-      const [nxN, nyN, nzN] = getPlaneNormal(state.sym.yawDeg, state.sym.rollDeg);
-      const cx = (vol.nx - 1) * 0.5 * vol.dx + state.sym.offsetX;
-      const cy = (vol.ny - 1) * 0.5 * vol.dy;
-      const cz = (vol.nz - 1) * 0.5 * vol.dz;
-
+    // Draw live symmetry & tilted cranial-base cut lines ONLY in Skull mode
+    if (isSkull && state.sym.showLine) {
+      const g = computePlaneOverlayGeom(vol, axis, idx);
       ctx.save();
-      ctx.strokeStyle = '#f43f5e';
-      ctx.lineWidth = Math.max(1, w / 160);
+      ctx.lineWidth = Math.max(1.2, w / 145);
       ctx.setLineDash([Math.max(3, w / 35), Math.max(2, w / 55)]);
 
-      if (state.axis === 'axial' && Math.abs(nxN) > 0.1) {
-        const zm = idx * vol.dz - cz;
-        const xTop = (cx - (((0 - cy) * nyN) + zm * nzN) / nxN) / vol.dx;
-        const xBot = (cx - ((((vol.ny - 1) * vol.dy - cy) * nyN) + zm * nzN) / nxN) / vol.dx;
-        ctx.beginPath(); ctx.moveTo(xTop, 0); ctx.lineTo(xBot, h); ctx.stroke();
-      } else if (state.axis === 'coronal' && Math.abs(nxN) > 0.1) {
-        const ym = idx * vol.dy - cy;
-        const xTop = (cx - (ym * nyN + (((vol.nz - 1) * vol.dz - cz) * nzN)) / nxN) / vol.dx;
-        const xBot = (cx - (ym * nyN + ((0 - cz) * nzN)) / nxN) / vol.dx;
-        ctx.beginPath(); ctx.moveTo(xTop, 0); ctx.lineTo(xBot, h); ctx.stroke();
+      if (g.redLine) {
+        ctx.strokeStyle = '#f43f5e';
+        ctx.beginPath(); ctx.moveTo(g.redLine.x0, g.redLine.y0); ctx.lineTo(g.redLine.x1, g.redLine.y1); ctx.stroke();
+      } else if (axis === 'sagittal' && Math.abs(g.sagDeltaXMm) <= vol.dx * 1.6) {
+        // Highlight border softly when viewing right on the flat mid-sagittal symmetry plane!
+        ctx.setLineDash([]);
+        ctx.strokeStyle = 'rgba(244, 63, 94, 0.85)';
+        ctx.lineWidth = Math.max(2, w / 65);
+        ctx.strokeRect(1, 1, w - 2, h - 2);
       }
 
-      // Draw Z-min ROI cut line on Coronal & Sagittal
-      if (state.axis !== 'axial' && state.sym.zMinFrac > 0) {
-        const zCutRow = h - 1 - Math.round(state.sym.zMinFrac * (h - 1));
+      if (g.amberLine && (state.sym.zMinFrac > 0 || Math.abs(state.sym.zPitchDeg) > 0.1)) {
         ctx.strokeStyle = '#f59e0b';
-        ctx.beginPath(); ctx.moveTo(0, zCutRow); ctx.lineTo(w, zCutRow); ctx.stroke();
+        ctx.lineWidth = Math.max(1.2, w / 145);
+        ctx.setLineDash([Math.max(3, w / 35), Math.max(2, w / 55)]);
+        ctx.beginPath(); ctx.moveTo(g.amberLine.x0, g.amberLine.y0); ctx.lineTo(g.amberLine.x1, g.amberLine.y1); ctx.stroke();
       }
       ctx.restore();
     }
+    return { w, h, idx, maxIdx, axis };
+  }
+
+  function drawSlice() {
+    const vol = state.volume;
+    if (!vol) return;
+    const isMpr = state.appMode === 'skull' && state.axis === 'mpr';
+    $('mprGrid').classList.toggle('hidden', !isMpr);
+    $('sliceCanvas').classList.toggle('hidden', isMpr);
+    $('sliceHud').classList.toggle('hidden', isMpr);
+    $('probeReadout').classList.toggle('hidden', isMpr);
+    $('sliceCounter').classList.toggle('hidden', isMpr);
+    $('singleSliceSliderRow').classList.toggle('hidden', isMpr);
+
+    if (isMpr) {
+      mprMeta.axial = renderSliceToCanvas($('mprAxialCanvas'), 'axial', state.mprIndices.axial);
+      mprMeta.coronal = renderSliceToCanvas($('mprCoronalCanvas'), 'coronal', state.mprIndices.coronal);
+      mprMeta.sagittal = renderSliceToCanvas($('mprSagittalCanvas'), 'sagittal', state.mprIndices.sagittal);
+      if (mprMeta.axial) { state.mprIndices.axial = mprMeta.axial.idx; $('mprAxialBadge').textContent = `${mprMeta.axial.idx + 1}/${mprMeta.axial.maxIdx + 1}`; }
+      if (mprMeta.coronal) { state.mprIndices.coronal = mprMeta.coronal.idx; $('mprCoronalBadge').textContent = `${mprMeta.coronal.idx + 1}/${mprMeta.coronal.maxIdx + 1}`; }
+      if (mprMeta.sagittal) {
+        state.mprIndices.sagittal = mprMeta.sagittal.idx;
+        const g = computePlaneOverlayGeom(vol, 'sagittal', mprMeta.sagittal.idx);
+        const dxTxt = Math.abs(g.sagDeltaXMm) < 0.8 ? 'ĐÚNG GIỮA' : `ΔX ${g.sagDeltaXMm >= 0 ? '+' : ''}${g.sagDeltaXMm.toFixed(1)}mm`;
+        $('mprSagittalBadge').textContent = `${mprMeta.sagittal.idx + 1}/${mprMeta.sagittal.maxIdx + 1} · ${dxTxt}`;
+      }
+      drawAllMprHuds();
+      return;
+    }
+
+    const meta = renderSliceToCanvas($('sliceCanvas'), state.axis, state.sliceIndex);
+    if (!meta) return;
+    state.sliceIndex = meta.idx;
+    if (state.axis === 'axial' || state.axis === 'coronal' || state.axis === 'sagittal') {
+      state.mprIndices[state.axis] = meta.idx;
+    }
+    lastSliceMeta = meta;
+    $('sliderSlice').max = String(meta.maxIdx);
+    $('sliderSlice').value = String(meta.idx);
+    if (state.appMode === 'skull' && state.axis === 'sagittal') {
+      const g = computePlaneOverlayGeom(vol, 'sagittal', meta.idx);
+      const dxTxt = Math.abs(g.sagDeltaXMm) < 0.8 ? 'ĐÚNG GIỮA ĐX' : `ΔX ${g.sagDeltaXMm >= 0 ? '+' : ''}${g.sagDeltaXMm.toFixed(1)} mm`;
+      $('sliceCounter').textContent = `${meta.idx + 1} / ${meta.maxIdx + 1} · ${dxTxt}`;
+    } else {
+      $('sliceCounter').textContent = `${meta.idx + 1} / ${meta.maxIdx + 1}`;
+    }
+    drawSliceHud();
   }
 
   // =========================================================================
-  // 7B. INTERACTIVE 2D CT SLICE EDITOR (Erase Brush / Lasso Cut / Paint Brush)
+  // 7B. INTERACTIVE 2D CT SLICE EDITOR + DIRECT 3-PLANE SYMMETRY DRAGGING
   // =========================================================================
   let dragging2D = false;
   let hover2DClient = null;
   let lasso2DScreenPts = [];
   let lasso2DColRowPts = [];
   let brush2DTouchedCount = 0;
+
+  // Interactive Symmetry Drag state (works on Single-Plane sym2d AND all 3 MPR panes!)
+  let activeSymDrag = null; // { axis, handleType, canvasEl, wrapEl, sliceIdx }
+
+  function getSymHandlesScreen(wrapEl, canvasEl, axis, sliceIdx) {
+    const vol = state.volume;
+    if (!vol || !wrapEl || !canvasEl) return [];
+    const wRect = wrapEl.getBoundingClientRect();
+    const sRect = canvasEl.getBoundingClientRect();
+    if (sRect.width < 8 || sRect.height < 8) return [];
+    const g = computePlaneOverlayGeom(vol, axis, sliceIdx);
+    const sx = sRect.width / g.w, sy = sRect.height / g.h;
+    const ox = sRect.left - wRect.left, oy = sRect.top - wRect.top;
+    const toScr = (cx, cy) => [ox + cx * sx, oy + cy * sy];
+    const handles = [];
+
+    if (g.redLine && (axis === 'axial' || axis === 'coronal')) {
+      const p0 = toScr(g.redLine.x0, g.redLine.y0), p1 = toScr(g.redLine.x1, g.redLine.y1);
+      const lerp = (t) => [p0[0] + (p1[0] - p0[0]) * t, p0[1] + (p1[1] - p0[1]) * t];
+      const topH = lerp(0.16), midH = lerp(0.50), botH = lerp(0.84);
+      const rotType = axis === 'axial' ? 'yaw' : 'roll';
+      handles.push({ type: rotType, color: '#f43f5e', kind: 'rot', x: topH[0], y: topH[1], p0, p1 });
+      handles.push({ type: rotType, color: '#f43f5e', kind: 'rot', x: botH[0], y: botH[1], p0, p1 });
+      handles.push({ type: 'offsetX', color: '#f43f5e', kind: 'move', x: midH[0], y: midH[1], p0, p1 });
+    } else if (g.redLine && axis === 'sagittal') {
+      const p0 = toScr(g.redLine.x0, g.redLine.y0), p1 = toScr(g.redLine.x1, g.redLine.y1);
+      handles.push({ type: 'sagOffsetX', color: '#f43f5e', kind: 'move', x: (p0[0] + p1[0]) * 0.5, y: (p0[1] + p1[1]) * 0.5, p0, p1 });
+    }
+
+    if (g.amberLine && (axis === 'coronal' || axis === 'sagittal')) {
+      const p0 = toScr(g.amberLine.x0, g.amberLine.y0), p1 = toScr(g.amberLine.x1, g.amberLine.y1);
+      const lerp = (t) => [p0[0] + (p1[0] - p0[0]) * t, p0[1] + (p1[1] - p0[1]) * t];
+      const midA = lerp(0.50);
+      handles.push({ type: 'zMin', color: '#f59e0b', kind: 'move', x: midA[0], y: midA[1], p0, p1 });
+      if (axis === 'sagittal') {
+        const leftA = lerp(0.16), rightA = lerp(0.84);
+        handles.push({ type: 'pitch', color: '#f59e0b', kind: 'rot', x: leftA[0], y: leftA[1], p0, p1 });
+        handles.push({ type: 'pitch', color: '#f59e0b', kind: 'rot', x: rightA[0], y: rightA[1], p0, p1 });
+      }
+    }
+    return handles;
+  }
+
+  function distToSegment(px, py, x0, y0, x1, y1) {
+    const dx = x1 - x0, dy = y1 - y0, l2 = dx * dx + dy * dy;
+    if (l2 < 1e-6) return Math.hypot(px - x0, py - y0);
+    const t = Math.max(0, Math.min(1, ((px - x0) * dx + (py - y0) * dy) / l2));
+    return Math.hypot(px - (x0 + t * dx), py - (y0 + t * dy));
+  }
+
+  function pickSymHandle(wrapEl, canvasEl, axis, sliceIdx, clientX, clientY) {
+    const wRect = wrapEl.getBoundingClientRect();
+    const px = clientX - wRect.left, py = clientY - wRect.top;
+    const handles = getSymHandlesScreen(wrapEl, canvasEl, axis, sliceIdx);
+    // 1. Direct circular handle hit (priority to rotation & center dots)
+    let best = null, bestD = 16;
+    for (const h of handles) {
+      const d = Math.hypot(px - h.x, py - h.y);
+      if (d < bestD) { bestD = d; best = h; }
+    }
+    if (best) return best.type;
+    // 2. Fallback: grabbing anywhere along the red/amber line translates it
+    let lineBest = null, lineD = 14;
+    for (const h of handles) {
+      if (h.kind !== 'move' || !h.p0) continue;
+      const d = distToSegment(px, py, h.p0[0], h.p0[1], h.p1[0], h.p1[1]);
+      if (d < lineD) { lineD = d; lineBest = h; }
+    }
+    return lineBest ? lineBest.type : null;
+  }
+
+  function applySymHandleDrag(axis, handleType, canvasEl, sliceIdx, clientX, clientY) {
+    const vol = state.volume;
+    if (!vol || !canvasEl) return false;
+    const rect = canvasEl.getBoundingClientRect();
+    if (rect.width < 8 || rect.height < 8) return false;
+    const fx = Math.max(-0.2, Math.min(1.2, (clientX - rect.left) / rect.width));
+    const fy = Math.max(-0.2, Math.min(1.2, (clientY - rect.top) / rect.height));
+    const [nxN, nyN, nzN] = getPlaneNormal(state.sym.yawDeg, state.sym.rollDeg);
+    const cx0 = (vol.nx - 1) * 0.5 * vol.dx;
+    const cy = (vol.ny - 1) * 0.5 * vol.dy;
+    const cz = (vol.nz - 1) * 0.5 * vol.dz;
+    const maxZ = (vol.nz - 1) * vol.dz;
+    const roundHalf = (v) => Math.round(v * 2) / 2;
+
+    if (axis === 'axial') {
+      const xMm = fx * (vol.nx - 1) * vol.dx;
+      const yMm = fy * (vol.ny - 1) * vol.dy;
+      const zm = sliceIdx * vol.dz - cz;
+      if (handleType === 'offsetX') {
+        const cxNew = xMm + ((yMm - cy) * nyN + zm * nzN) / nxN;
+        state.sym.offsetX = Math.max(-35, Math.min(35, roundHalf(cxNew - cx0)));
+      } else if (handleType === 'yaw') {
+        const cxAtSlice = (cx0 + state.sym.offsetX) - (zm * nzN) / nxN;
+        const dxMm = xMm - cxAtSlice, dyMm = yMm - cy;
+        const safeDy = Math.abs(dyMm) < 8 ? (dyMm >= 0 ? 8 : -8) : dyMm;
+        const yawDeg = Math.atan(-dxMm / safeDy) * 180 / Math.PI;
+        state.sym.yawDeg = Math.max(-20, Math.min(20, roundHalf(yawDeg)));
+      }
+    } else if (axis === 'coronal') {
+      const xMm = fx * (vol.nx - 1) * vol.dx;
+      const zMm = (1 - fy) * maxZ;
+      const ym = sliceIdx * vol.dy - cy;
+      if (handleType === 'offsetX') {
+        const cxNew = xMm + (ym * nyN + (zMm - cz) * nzN) / nxN;
+        state.sym.offsetX = Math.max(-35, Math.min(35, roundHalf(cxNew - cx0)));
+      } else if (handleType === 'roll') {
+        const cxAtSlice = (cx0 + state.sym.offsetX) - (ym * nyN) / nxN;
+        const dxMm = xMm - cxAtSlice, dzMm = zMm - cz;
+        const safeDz = Math.abs(dzMm) < 8 ? (dzMm >= 0 ? 8 : -8) : dzMm;
+        const cosYaw = Math.cos(state.sym.yawDeg * Math.PI / 180);
+        const rollDeg = Math.atan(-(dxMm / safeDz) * cosYaw) * 180 / Math.PI;
+        state.sym.rollDeg = Math.max(-15, Math.min(15, roundHalf(rollDeg)));
+      } else if (handleType === 'zMin') {
+        const tanPitch = Math.tan((state.sym.zPitchDeg || 0) * Math.PI / 180);
+        const zBase = zMm - ym * tanPitch;
+        state.sym.zMinFrac = Math.max(0, Math.min(0.80, Math.round((zBase / Math.max(1, maxZ)) * 100) / 100));
+      }
+    } else if (axis === 'sagittal') {
+      const yMm = fx * (vol.ny - 1) * vol.dy;
+      const zMm = (1 - fy) * maxZ;
+      if (handleType === 'zMin') {
+        const tanPitch = Math.tan((state.sym.zPitchDeg || 0) * Math.PI / 180);
+        const zBase = zMm - (yMm - cy) * tanPitch;
+        state.sym.zMinFrac = Math.max(0, Math.min(0.80, Math.round((zBase / Math.max(1, maxZ)) * 100) / 100));
+      } else if (handleType === 'pitch') {
+        const zBase = state.sym.zMinFrac * maxZ;
+        const dyMm = yMm - cy, dzMm = zMm - zBase;
+        const safeDy = Math.abs(dyMm) < 8 ? (dyMm >= 0 ? 8 : -8) : dyMm;
+        const pitchDeg = Math.atan(dzMm / safeDy) * 180 / Math.PI;
+        state.sym.zPitchDeg = Math.max(-35, Math.min(35, roundHalf(pitchDeg)));
+      } else if (handleType === 'sagOffsetX') {
+        const cxNew = sliceIdx * vol.dx + ((yMm - cy) * nyN + (zMm - cz) * nzN) / nxN;
+        state.sym.offsetX = Math.max(-35, Math.min(35, roundHalf(cxNew - cx0)));
+      }
+    }
+    state.sym.dice = 0; // manual adjustment
+    syncSymControls();
+    drawSlice();
+    return true;
+  }
+
+  function drawSymHandlesOnCtx(ctx, wrapEl, canvasEl, axis, sliceIdx, compact = false) {
+    if (state.appMode !== 'skull' || !state.sym.showLine) return;
+    const handles = getSymHandlesScreen(wrapEl, canvasEl, axis, sliceIdx);
+    const rRot = compact ? 5 : 6.5;
+    const rMove = compact ? 4.5 : 5.5;
+    ctx.save();
+    for (const h of handles) {
+      const isActive = activeSymDrag && activeSymDrag.axis === axis && activeSymDrag.handleType === h.type;
+      ctx.beginPath();
+      if (h.kind === 'rot') {
+        ctx.arc(h.x, h.y, isActive ? rRot + 1.5 : rRot, 0, Math.PI * 2);
+        ctx.fillStyle = h.color;
+        ctx.fill();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = '#ffffff';
+        ctx.stroke();
+      } else {
+        const s = isActive ? rMove + 1 : rMove;
+        ctx.moveTo(h.x, h.y - s); ctx.lineTo(h.x + s, h.y); ctx.lineTo(h.x, h.y + s); ctx.lineTo(h.x - s, h.y);
+        ctx.closePath();
+        ctx.fillStyle = '#ffffff';
+        ctx.fill();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = h.color;
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+
+  function drawAllMprHuds() {
+    if (!state.volume || state.axis !== 'mpr') return;
+    const panes = [
+      ['axial', $('mprAxialWrap'), $('mprAxialCanvas'), $('mprAxialHud'), state.mprIndices.axial],
+      ['coronal', $('mprCoronalWrap'), $('mprCoronalCanvas'), $('mprCoronalHud'), state.mprIndices.coronal],
+      ['sagittal', $('mprSagittalWrap'), $('mprSagittalCanvas'), $('mprSagittalHud'), state.mprIndices.sagittal],
+    ];
+    const dpr = window.devicePixelRatio || 1;
+    for (const [axis, wrapEl, cEl, hudEl, sIdx] of panes) {
+      const rect = wrapEl.getBoundingClientRect();
+      const w = Math.max(1, Math.round(rect.width * dpr)), h = Math.max(1, Math.round(rect.height * dpr));
+      if (hudEl.width !== w || hudEl.height !== h) { hudEl.width = w; hudEl.height = h; }
+      const ctx = hudEl.getContext('2d');
+      if (!ctx) continue;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, rect.width, rect.height);
+      drawSymHandlesOnCtx(ctx, wrapEl, cEl, axis, sIdx, true);
+    }
+  }
 
   function sliceEventToVoxel(e) {
     const vol = state.volume;
@@ -2293,7 +2658,6 @@
     const px = sx + 2, py = sy + 2, pyx = py * px;
     let carved = 0;
 
-    // Determine depth range in editFields space
     let dMin = 0, dMax = 0;
     const curD = Math.round(sliceIdx / step);
     const halfD = depthMode === 'sphere' ? Math.max(1, Math.round(state.brush2dMm / (axis === 'axial' ? spZ : axis === 'coronal' ? spY : spX))) : 0;
@@ -2355,6 +2719,7 @@
   }
 
   function drawSliceHud() {
+    if (state.axis === 'mpr') { drawAllMprHuds(); return; }
     const hud = $('sliceHud');
     const cRect = $('sliceContainer').getBoundingClientRect();
     const sRect = $('sliceCanvas').getBoundingClientRect();
@@ -2362,11 +2727,17 @@
     const w = Math.max(1, Math.round(cRect.width * dpr)), h = Math.max(1, Math.round(cRect.height * dpr));
     if (hud.width !== w || hud.height !== h) { hud.width = w; hud.height = h; }
     const ctx = hud.getContext('2d');
+    if (!ctx) return;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, cRect.width, cRect.height);
 
     const vol = state.volume;
     if (!vol || !lastSliceMeta) return;
+
+    // Draw interactive symmetry drag/rotate handles when Chỉnh trục ĐX is active in Skull mode
+    if (state.appMode === 'skull' && state.editTool2D === 'sym2d') {
+      drawSymHandlesOnCtx(ctx, $('sliceContainer'), $('sliceCanvas'), state.axis, state.sliceIndex, false);
+    }
 
     // Brush preview circle on hover
     if (hover2DClient && (state.editTool2D === 'erase2d' || state.editTool2D === 'paint2d')) {
@@ -2407,7 +2778,23 @@
 
   const sliceCanvasEl = $('sliceCanvas');
   sliceCanvasEl.addEventListener('pointerdown', (e) => {
-    if (e.button !== 0 || state.editTool2D === 'view') return;
+    if (e.button !== 0 || !state.volume) return;
+
+    // Direct interactive symmetry axis dragging in Single-Plane mode!
+    if (state.appMode === 'skull' && state.editTool2D === 'sym2d') {
+      const handleType = pickSymHandle($('sliceContainer'), sliceCanvasEl, state.axis, state.sliceIndex, e.clientX, e.clientY);
+      if (handleType) {
+        sliceCanvasEl.setPointerCapture(e.pointerId);
+        activeSymDrag = { axis: state.axis, handleType, canvasEl: sliceCanvasEl, wrapEl: $('sliceContainer'), sliceIdx: state.sliceIndex };
+        applySymHandleDrag(state.axis, handleType, sliceCanvasEl, state.sliceIndex, e.clientX, e.clientY);
+        drawSliceHud();
+      } else {
+        showStatus('Hãy kéo trực tiếp vào <strong>đường đỏ / đường cam</strong> hoặc <strong>chấm tròn đầu trục</strong> để dịch &amp; xoay trục đối xứng.', 'info');
+      }
+      return;
+    }
+
+    if (state.editTool2D === 'view') return;
     const hit = sliceEventToVoxel(e);
     if (!hit || !state.editFields) return;
     if (!getActiveField(state.editTarget)) {
@@ -2432,6 +2819,10 @@
 
   sliceCanvasEl.addEventListener('pointermove', (e) => {
     const vol = state.volume;
+    if (activeSymDrag && activeSymDrag.canvasEl === sliceCanvasEl) {
+      applySymHandleDrag(activeSymDrag.axis, activeSymDrag.handleType, sliceCanvasEl, activeSymDrag.sliceIdx, e.clientX, e.clientY);
+      return;
+    }
     const hit = sliceEventToVoxel(e);
     if (vol && hit) {
       const hu = vol.data[hit.vz * vol.ny * vol.nx + hit.vy * vol.nx + hit.vx];
@@ -2440,7 +2831,12 @@
     hover2DClient = [e.clientX, e.clientY];
 
     if (!dragging2D) {
-      if (state.editTool2D !== 'view') drawSliceHud();
+      if (state.appMode === 'skull' && state.editTool2D === 'sym2d') {
+        const ht = pickSymHandle($('sliceContainer'), sliceCanvasEl, state.axis, state.sliceIndex, e.clientX, e.clientY);
+        sliceCanvasEl.style.cursor = ht ? (ht === 'yaw' || ht === 'roll' || ht === 'pitch' ? 'grab' : 'move') : 'default';
+      } else if (state.editTool2D !== 'view') {
+        drawSliceHud();
+      }
       return;
     }
     if (!hit) return;
@@ -2461,10 +2857,16 @@
 
   sliceCanvasEl.addEventListener('pointerleave', () => {
     hover2DClient = null;
-    if (!dragging2D) drawSliceHud();
+    if (!dragging2D && !activeSymDrag) drawSliceHud();
   });
 
   sliceCanvasEl.addEventListener('pointerup', () => {
+    if (activeSymDrag && activeSymDrag.canvasEl === sliceCanvasEl) {
+      activeSymDrag = null;
+      drawSliceHud();
+      rebuildAll();
+      return;
+    }
     if (!dragging2D) return;
     dragging2D = false;
     if (state.editTool2D === 'lasso2d' && lasso2DColRowPts.length >= 3) {
@@ -2484,6 +2886,43 @@
     if (!state.volume) return;
     e.preventDefault(); state.sliceIndex += e.deltaY > 0 ? 1 : -1; drawSlice(); drawSliceHud();
   }, { passive: false });
+
+  // Bind direct drag & scroll-wheel on all 3 MPR canvases (Axial + Coronal + Sagittal)
+  function bindMprPane(axis, wrapId, canvasId) {
+    const wrapEl = $(wrapId), cEl = $(canvasId);
+    cEl.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0 || !state.volume) return;
+      const ht = pickSymHandle(wrapEl, cEl, axis, state.mprIndices[axis], e.clientX, e.clientY);
+      if (!ht) return;
+      cEl.setPointerCapture(e.pointerId);
+      activeSymDrag = { axis, handleType: ht, canvasEl: cEl, wrapEl, sliceIdx: state.mprIndices[axis] };
+      applySymHandleDrag(axis, ht, cEl, state.mprIndices[axis], e.clientX, e.clientY);
+    });
+    cEl.addEventListener('pointermove', (e) => {
+      if (!state.volume) return;
+      if (activeSymDrag && activeSymDrag.canvasEl === cEl) {
+        applySymHandleDrag(activeSymDrag.axis, activeSymDrag.handleType, cEl, state.mprIndices[axis], e.clientX, e.clientY);
+        return;
+      }
+      const ht = pickSymHandle(wrapEl, cEl, axis, state.mprIndices[axis], e.clientX, e.clientY);
+      cEl.style.cursor = ht ? (ht === 'yaw' || ht === 'roll' || ht === 'pitch' ? 'grab' : 'move') : 'default';
+    });
+    cEl.addEventListener('pointerup', () => {
+      if (!activeSymDrag || activeSymDrag.canvasEl !== cEl) return;
+      activeSymDrag = null;
+      drawAllMprHuds();
+      rebuildAll();
+    });
+    wrapEl.addEventListener('wheel', (e) => {
+      if (!state.volume) return;
+      e.preventDefault();
+      state.mprIndices[axis] += e.deltaY > 0 ? 1 : -1;
+      drawSlice();
+    }, { passive: false });
+  }
+  bindMprPane('axial', 'mprAxialWrap', 'mprAxialCanvas');
+  bindMprPane('coronal', 'mprCoronalWrap', 'mprCoronalCanvas');
+  bindMprPane('sagittal', 'mprSagittalWrap', 'mprSagittalCanvas');
 
   // =========================================================================
   // 8. DUAL-MESH MULTI-COLOR WEBGL 3D VIEWER
@@ -3355,16 +3794,46 @@
     drawEditHud();
   }
 
-  function setEditTool2D(tool2d) {
-    state.editTool2D = tool2d;
-    document.querySelectorAll('.tool2d-btn').forEach((b) => {
-      b.className = (b.dataset.tool2d === tool2d)
-        ? 'tool2d-btn px-2 py-1 rounded text-xs font-medium bg-[var(--primary)] text-[var(--primary-foreground)]'
-        : 'tool2d-btn px-2 py-1 rounded text-xs font-medium bg-[var(--card)] text-[var(--foreground)] border border-[var(--border)]';
+  function updateAxisButtons() {
+    const isSpine = state.appMode === 'spine';
+    document.querySelectorAll('.axis-btn').forEach((b) => {
+      const isMprBtn = b.dataset.axis === 'mpr';
+      const extra = isMprBtn ? (isSpine ? ' skull-only hidden' : ' skull-only') : '';
+      b.className = (b.dataset.axis === state.axis)
+        ? `axis-btn${extra} px-2 py-1 rounded-md text-xs font-medium bg-[var(--primary)] text-[var(--primary-foreground)]`
+        : `axis-btn${extra} px-2 py-1 rounded-md text-xs font-medium bg-[var(--content)] text-[var(--foreground)] border border-[var(--border)]`;
     });
-    $('tool2dOptionsBar').classList.toggle('hidden', tool2d === 'view');
+  }
+
+  function setEditTool2D(tool2d) {
+    const isSpine = state.appMode === 'spine';
+    if (isSpine && tool2d === 'sym2d') tool2d = 'view';
+    state.editTool2D = tool2d;
+
+    if ((tool2d === 'erase2d' || tool2d === 'lasso2d' || tool2d === 'paint2d') && state.axis === 'mpr') {
+      state.axis = 'axial';
+      state.sliceIndex = state.mprIndices.axial;
+      updateAxisButtons();
+      drawSlice();
+    }
+    if (tool2d === 'sym2d') {
+      state.sym.showLine = true;
+      $('chkShowSymLine').checked = true;
+    }
+
+    document.querySelectorAll('.tool2d-btn').forEach((b) => {
+      const isSymBtn = b.dataset.tool2d === 'sym2d';
+      const extra = isSymBtn ? (isSpine ? ' skull-only hidden' : ' skull-only') : '';
+      b.className = (b.dataset.tool2d === tool2d)
+        ? `tool2d-btn${extra} px-2 py-1 rounded text-xs font-medium bg-[var(--primary)] text-[var(--primary-foreground)]`
+        : `tool2d-btn${extra} px-2 py-1 rounded text-xs font-medium bg-[var(--card)] text-[var(--foreground)] border border-[var(--border)]`;
+    });
+    const isDrawTool = tool2d === 'erase2d' || tool2d === 'lasso2d' || tool2d === 'paint2d';
+    $('tool2dOptionsBar').classList.toggle('hidden', !isDrawTool);
     $('brush2dWrap').classList.toggle('hidden', tool2d === 'lasso2d');
-    sliceCanvasEl.style.cursor = tool2d === 'view' ? 'default' : 'crosshair';
+    $('sym2dOptionsBar').classList.toggle('hidden', isSpine || (tool2d !== 'sym2d' && state.axis !== 'mpr'));
+    sliceCanvasEl.style.cursor = tool2d === 'view' ? 'default' : tool2d === 'sym2d' ? 'move' : 'crosshair';
+    drawSlice();
     drawSliceHud();
   }
 
@@ -3395,10 +3864,24 @@
   });
 
   function syncSymControls() {
-    $('sliderSymX').value = String(state.sym.offsetX); $('valSymX').textContent = `${state.sym.offsetX.toFixed(1)} mm`;
-    $('sliderSymYaw').value = String(state.sym.yawDeg); $('valSymYaw').textContent = `${state.sym.yawDeg.toFixed(1)}°`;
-    $('sliderSymRoll').value = String(state.sym.rollDeg); $('valSymRoll').textContent = `${state.sym.rollDeg.toFixed(1)}°`;
-    $('sliderZMin').value = String(Math.round(state.sym.zMinFrac * 100)); $('valZMin').textContent = `${Math.round(state.sym.zMinFrac * 100)}%`;
+    const xTxt = `${state.sym.offsetX.toFixed(1)} mm`;
+    const yawTxt = `${state.sym.yawDeg.toFixed(1)}°`;
+    const rollTxt = `${state.sym.rollDeg.toFixed(1)}°`;
+    const pitchTxt = `${(state.sym.zPitchDeg || 0).toFixed(1)}°`;
+    const zTxt = `${Math.round(state.sym.zMinFrac * 100)}%`;
+
+    $('sliderSymX').value = String(state.sym.offsetX); $('valSymX').textContent = xTxt;
+    $('sliderSymYaw').value = String(state.sym.yawDeg); $('valSymYaw').textContent = yawTxt;
+    $('sliderSymRoll').value = String(state.sym.rollDeg); $('valSymRoll').textContent = rollTxt;
+    $('sliderZMin').value = String(Math.round(state.sym.zMinFrac * 100)); $('valZMin').textContent = zTxt;
+    $('sliderZPitch').value = String(state.sym.zPitchDeg || 0); $('valZPitch').textContent = pitchTxt;
+
+    $('mprValX').textContent = xTxt;
+    $('mprValYaw').textContent = yawTxt;
+    $('mprValRoll').textContent = rollTxt;
+    $('mprValPitch').textContent = pitchTxt;
+    $('mprValZ').textContent = zTxt;
+
     $('symDiceBadge').textContent = state.sym.dice > 0 ? `Đối xứng: ${(state.sym.dice * 100).toFixed(1)}%` : 'Thủ công';
     document.querySelectorAll('.side-btn').forEach((b) => {
       b.className = (b.dataset.side === state.sym.defectSide)
@@ -3409,7 +3892,12 @@
 
   function setVolume(vol, runAutoSym = false) {
     state.volume = vol;
-    state.sliceIndex = Math.floor(state.axis === 'axial' ? vol.nz * (state.appMode === 'spine' ? 0.5 : 0.65) : state.axis === 'coronal' ? vol.ny * 0.5 : vol.nx * 0.5);
+    state.mprIndices = {
+      axial: Math.floor(vol.nz * (state.appMode === 'spine' ? 0.5 : 0.65)),
+      coronal: Math.floor(vol.ny * 0.5),
+      sagittal: Math.floor(vol.nx * 0.5),
+    };
+    state.sliceIndex = state.axis === 'mpr' ? state.mprIndices.axial : state.mprIndices[state.axis];
     $('metaSource').textContent = vol.name;
     $('metaShape').textContent = `${vol.nz}×${vol.ny}×${vol.nx}`;
     $('metaSpacing').textContent = `${vol.dx.toFixed(2)}×${vol.dy.toFixed(2)}×${vol.dz.toFixed(2)} mm`;
@@ -3422,8 +3910,10 @@
       state.sym.offsetX = detected.offsetX;
       state.sym.yawDeg = detected.yawDeg;
       state.sym.rollDeg = detected.rollDeg;
+      state.sym.zPitchDeg = 0.0;
       state.sym.defectSide = detected.defectSide;
       state.sym.dice = detected.dice;
+      state.mprIndices.sagittal = Math.max(0, Math.min(vol.nx - 1, Math.round((vol.nx - 1) * 0.5 + detected.offsetX / vol.dx)));
       syncSymControls();
     }
     rebuildAll();
@@ -3479,11 +3969,9 @@
     $('modeChooserScreen').classList.add('hidden');
     $('workspaceShell').classList.remove('hidden');
 
-    // Strictly show ONLY controls belonging to the chosen mode
     document.querySelectorAll('.skull-only').forEach((el) => el.classList.toggle('hidden', isSpine));
     document.querySelectorAll('.spine-only').forEach((el) => el.classList.toggle('hidden', !isSpine));
 
-    // Update header switcher pills & copy
     $('btnSwitchSkull').className = !isSpine
       ? 'px-2 py-0.5 rounded-md font-medium bg-[var(--primary)] text-[var(--primary-foreground)]'
       : 'px-2 py-0.5 rounded-md font-medium text-[var(--muted-foreground)] hover:text-[var(--foreground)]';
@@ -3504,11 +3992,10 @@
       state.viewLayer = 'orig';
       setEditTargetBoth('orig');
       state.cam = { yaw: 0.65, pitch: 0.16, dist: 2.35, panX: 0, panY: 0 };
-      // Default to Sagittal view for Spine so vertebral alignment is crystal clear!
       state.axis = 'sagittal';
     } else {
       $('headerModeTitle').textContent = 'CT Sọ — Vá khuyết đối xứng & Tách mảnh ghép';
-      $('headerModeDesc').textContent = 'Khớp gờ xương 360° · Cọ Ép phẳng / Hạ lồi · Xóa & Tô 2D/3D · Xuất 3 file STL 1:1 mm';
+      $('headerModeDesc').textContent = 'Chỉnh trục ĐX 3 mặt MPR · Khớp gờ xương 360° · Điêu khắc 2D/3D · Xuất 3 file STL';
       $('btnLoadSampleLabel').textContent = 'CT mẫu (Khuyết sọ)';
       $('btnExportOrigLabel').textContent = 'STL Sọ gốc';
       $('btnExportOrig').className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-[var(--content)] text-[var(--foreground)] border border-[var(--border)] disabled:opacity-40 disabled:cursor-not-allowed hover:border-[var(--primary)] transition-colors';
@@ -3525,12 +4012,7 @@
     $('sliderHuMin').value = String(state.huMin);
     $('valHuMin').textContent = `${state.huMin} HU`;
 
-    // Sync axis button highlights
-    document.querySelectorAll('.axis-btn').forEach((b) => {
-      b.className = (b.dataset.axis === state.axis)
-        ? 'axis-btn px-2 py-1 rounded-md text-xs font-medium bg-[var(--primary)] text-[var(--primary-foreground)]'
-        : 'axis-btn px-2 py-1 rounded-md text-xs font-medium bg-[var(--content)] text-[var(--foreground)] border border-[var(--border)]';
-    });
+    updateAxisButtons();
     document.querySelectorAll('.layer-btn').forEach((b) => {
       b.className = (b.dataset.layer === state.viewLayer)
         ? 'layer-btn px-2 py-1 rounded-md text-xs font-medium bg-[var(--primary)] text-[var(--primary-foreground)]'
@@ -3542,7 +4024,6 @@
     if (!gl) initWebGL();
     updateAutoRotateBtn();
 
-    // Load matching sample phantom if no real user CT is loaded yet (or switching between samples)
     if (!state.volume || state.isSampleVolume) {
       if (isSpine) generateSampleSpineCT();
       else generateDefectiveSampleCT();
@@ -3571,21 +4052,48 @@
     });
   });
 
+  function runAutoSymAction() {
+    if (!state.volume) return;
+    const d = autoDetectSymmetryPlane(state.volume, state.huMin);
+    state.sym.offsetX = d.offsetX; state.sym.yawDeg = d.yawDeg; state.sym.rollDeg = d.rollDeg;
+    state.sym.defectSide = d.defectSide; state.sym.dice = d.dice;
+    state.mprIndices.sagittal = Math.max(0, Math.min(state.volume.nx - 1, Math.round((state.volume.nx - 1) * 0.5 + d.offsetX / state.volume.dx)));
+    syncSymControls();
+    rebuildAll();
+    showStatus(`Đã tự động căn trục đối xứng 3 mặt &amp; khớp bằng gờ xương 360° (Offset ${d.offsetX.toFixed(1)} mm, Yaw ${d.yawDeg.toFixed(1)}°, Roll ${d.rollDeg.toFixed(1)}°, bên khuyết: <strong>${d.defectSide === 'right' ? 'Phải' : 'Trái'}</strong>).`, 'success');
+  }
+
+  function snapMidlineToSagittalSlice() {
+    if (!state.volume) return;
+    const sagIdx = state.axis === 'sagittal' ? state.sliceIndex : state.mprIndices.sagittal;
+    const rawOff = (sagIdx - (state.volume.nx - 1) * 0.5) * state.volume.dx;
+    state.sym.offsetX = Math.max(-35, Math.min(35, Math.round(rawOff * 2) / 2));
+    state.sym.dice = 0;
+    syncSymControls();
+    drawSlice();
+    rebuildAll();
+    showStatus(`Đã đặt lát Sagittal <strong>#${sagIdx + 1}</strong> làm trục giữa đối xứng (Offset X = <strong>${state.sym.offsetX.toFixed(1)} mm</strong>).`, 'success');
+  }
+
+  function resetSymAnglesToZero() {
+    state.sym.yawDeg = 0; state.sym.rollDeg = 0; state.sym.zPitchDeg = 0; state.sym.dice = 0;
+    syncSymControls();
+    drawSlice();
+    rebuildAll();
+  }
+
   // Wire buttons & sliders
   $('btnLoadSample').addEventListener('click', () => {
     if (state.appMode === 'spine') generateSampleSpineCT();
     else generateDefectiveSampleCT();
   });
   $('btnRebuildPatch').addEventListener('click', rebuildAll);
-  $('btnAutoSym').addEventListener('click', () => {
-    if (!state.volume) return;
-    const d = autoDetectSymmetryPlane(state.volume, state.huMin);
-    state.sym.offsetX = d.offsetX; state.sym.yawDeg = d.yawDeg; state.sym.rollDeg = d.rollDeg;
-    state.sym.defectSide = d.defectSide; state.sym.dice = d.dice;
-    syncSymControls();
-    rebuildAll();
-    showStatus(`Đã tự động căn trục đối xứng &amp; khớp bằng gờ xương 360° (Offset ${d.offsetX.toFixed(1)} mm, Yaw ${d.yawDeg.toFixed(1)}°, Roll ${d.rollDeg.toFixed(1)}°, bên khuyết: <strong>${d.defectSide === 'right' ? 'Phải' : 'Trái'}</strong>).`, 'success');
-  });
+  $('btnAutoSym').addEventListener('click', runAutoSymAction);
+  $('btnMprAutoSym').addEventListener('click', runAutoSymAction);
+  $('btnSetSagittalMid').addEventListener('click', snapMidlineToSagittalSlice);
+  $('btnMprSnapMid').addEventListener('click', snapMidlineToSagittalSlice);
+  $('btnResetSymAngles').addEventListener('click', resetSymAnglesToZero);
+  $('btnMprResetAngles').addEventListener('click', resetSymAnglesToZero);
 
   $('btnExportPatch').addEventListener('click', () => { if (state.patchMesh) exportBinarySTL(state.patchMesh, `mieng_va_khuyet_so_${state.huMin}HU.stl`); });
   $('btnExportPatchedFull').addEventListener('click', () => { if (state.patchedFullMesh) exportBinarySTL(state.patchedFullMesh, `hop_so_da_va_hoan_chinh_${state.huMin}HU.stl`); });
@@ -3607,14 +4115,16 @@
     btn.addEventListener('click', () => { state.sym.defectSide = btn.dataset.side; syncSymControls(); rebuildAll(); });
   });
 
-  $('sliderSymX').addEventListener('input', (e) => { state.sym.offsetX = Number(e.target.value); $('valSymX').textContent = `${state.sym.offsetX.toFixed(1)} mm`; drawSlice(); });
+  $('sliderSymX').addEventListener('input', (e) => { state.sym.offsetX = Number(e.target.value); syncSymControls(); drawSlice(); });
   $('sliderSymX').addEventListener('change', rebuildAll);
-  $('sliderSymYaw').addEventListener('input', (e) => { state.sym.yawDeg = Number(e.target.value); $('valSymYaw').textContent = `${state.sym.yawDeg.toFixed(1)}°`; drawSlice(); });
+  $('sliderSymYaw').addEventListener('input', (e) => { state.sym.yawDeg = Number(e.target.value); syncSymControls(); drawSlice(); });
   $('sliderSymYaw').addEventListener('change', rebuildAll);
-  $('sliderSymRoll').addEventListener('input', (e) => { state.sym.rollDeg = Number(e.target.value); $('valSymRoll').textContent = `${state.sym.rollDeg.toFixed(1)}°`; drawSlice(); });
+  $('sliderSymRoll').addEventListener('input', (e) => { state.sym.rollDeg = Number(e.target.value); syncSymControls(); drawSlice(); });
   $('sliderSymRoll').addEventListener('change', rebuildAll);
-  $('sliderZMin').addEventListener('input', (e) => { state.sym.zMinFrac = Number(e.target.value) / 100; $('valZMin').textContent = `${e.target.value}%`; drawSlice(); });
+  $('sliderZMin').addEventListener('input', (e) => { state.sym.zMinFrac = Number(e.target.value) / 100; syncSymControls(); drawSlice(); });
   $('sliderZMin').addEventListener('change', rebuildAll);
+  $('sliderZPitch').addEventListener('input', (e) => { state.sym.zPitchDeg = Number(e.target.value); syncSymControls(); drawSlice(); });
+  $('sliderZPitch').addEventListener('change', rebuildAll);
   $('chkRimFitFlush').addEventListener('change', (e) => { state.sym.rimFitFlush = e.target.checked; rebuildAll(); });
   $('sliderRadialOffset').addEventListener('input', (e) => { state.sym.radialOffsetMm = Number(e.target.value); $('valRadialOffset').textContent = `${state.sym.radialOffsetMm >= 0 ? '+' : ''}${state.sym.radialOffsetMm.toFixed(2)} mm`; });
   $('sliderRadialOffset').addEventListener('change', rebuildAll);
@@ -3635,16 +4145,22 @@
 
   document.querySelectorAll('.axis-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
-      state.axis = btn.dataset.axis;
-      document.querySelectorAll('.axis-btn').forEach((b) => {
-        b.className = (b === btn)
-          ? 'axis-btn px-2 py-1 rounded-md text-xs font-medium bg-[var(--primary)] text-[var(--primary-foreground)]'
-          : 'axis-btn px-2 py-1 rounded-md text-xs font-medium bg-[var(--content)] text-[var(--foreground)] border border-[var(--border)]';
-      });
-      if (state.volume) {
-        state.sliceIndex = Math.floor((state.axis === 'axial' ? state.volume.nz * (state.appMode === 'spine' ? 0.5 : 0.65) : state.axis === 'coronal' ? state.volume.ny * 0.5 : state.volume.nx * 0.5));
-        drawSlice();
+      const nextAxis = btn.dataset.axis;
+      if (state.appMode === 'spine' && nextAxis === 'mpr') return;
+      state.axis = nextAxis;
+      updateAxisButtons();
+      if (nextAxis === 'mpr') {
+        state.sym.showLine = true;
+        $('chkShowSymLine').checked = true;
+        $('sym2dOptionsBar').classList.remove('hidden');
+        if (state.editTool2D !== 'sym2d') setEditTool2D('sym2d');
+      } else {
+        $('sym2dOptionsBar').classList.toggle('hidden', state.appMode === 'spine' || state.editTool2D !== 'sym2d');
+        if (state.volume) {
+          state.sliceIndex = state.mprIndices[nextAxis] ?? Math.floor(nextAxis === 'axial' ? state.volume.nz * (state.appMode === 'spine' ? 0.5 : 0.65) : nextAxis === 'coronal' ? state.volume.ny * 0.5 : state.volume.nx * 0.5);
+        }
       }
+      if (state.volume) drawSlice();
     });
   });
 

@@ -2,11 +2,14 @@
 
 Ứng dụng mini đọc chuỗi lát cắt ảnh **CT DICOM (`.dcm`, thư mục DICOM, hoặc file nén `.zip`)**, tự động tách từng `SeriesInstanceUID`, quy đổi **Hounsfield Unit (HU)**, dựng lưới 3D mượt bằng nội suy HU liên tục + Gaussian 3D + Taubin, hỗ trợ **tự động tìm trục đối xứng & khớp bằng gờ xương 360° (Rim-Lock)** để vá phần khuyết sọ, điêu khắc & cắt gọt trực tiếp cả trên **ảnh CT 2D lẫn mô hình 3D**, và xuất file **Binary `.STL`** tỷ lệ thực `1:1 mm` kín nước (watertight).
 
-## Tính năng nổi bật (v8)
+## Tính năng nổi bật (v9)
 
 - **Màn hình chọn chế độ ngay từ đầu — Tách biệt hoàn toàn `CT Sọ` & `CT Cột sống`**:
   - **Chế độ `CT Sọ (Cranioplasty)`**: Chỉ hiển thị bộ công cụ chuyên sâu cho vá khuyết sọ đối xứng 360° (Rim-Lock), lớp hiển thị `Sọ + Vá / Chỉ Miếng vá / Sọ vá liền / Sọ gốc`, và 3 nút xuất `.STL` riêng biệt.
   - **Chế độ `CT Cột sống (Spine 3D)`**: Ẩn toàn bộ phần đối xứng/miếng vá để giao diện gọn nhẹ tuyệt đối và **tốc độ dựng 3D nhanh gấp 2–3×**; tự động lọc bàn chụp CT mà vẫn giữ nguyên tất cả các đốt sống tách rời qua đĩa đệm, mặc định góc cắt Sagittal + preset ngưỡng HU cột sống (`180 / 220 / 350 HU`), và xuất thẳng **`STL Cột sống 1:1 mm`**.
+- **Chỉnh trục đối xứng trực tiếp cả 3 mặt phẳng (Axial · Coronal · Sagittal / 3 mặt MPR)** ngay trên khung ảnh CT:
+  - Kéo trực tiếp đường đỏ & 2 chấm tròn xoay trên **Axial** (`Offset X`, `Yaw`), **Coronal** (`Offset X`, `Roll`, `Cắt đáy Z`), và **Sagittal** (`Cắt đáy Z`, nghiêng nền sọ trước–sau `Pitch`, giao tuyến mặt đối xứng, và nút 1-click **`Đặt lát Sagittal làm giữa`**).
+  - Chế độ **`3 mặt` (MPR)** hiển thị đồng thời cả 3 mặt cắt, cuộn chuột độc lập từng ô, kéo chỉnh trực tiếp và tự động cập nhật 3D.
 - **Đọc CT DICOM chuẩn y khoa**: Tự động tách nhiều `SeriesInstanceUID`, hướng lát cắt (`Axial/Coronal/Sagittal`), `PixelSpacing`, loại bỏ lát trùng tọa độ Z, căn chỉnh lệch XY (gantry tilt), và hỗ trợ khử sọc ngang chuyển động (`Median Z`).
 - **Tái tạo 3D mượt từ HU liên tục**: Nội suy sub-voxel Continuous HU + lọc Gaussian 3D + làm mượt Taubin không co rút kích thước.
 - **Vá khuyết sọ đối xứng khớp bằng gờ xương 360° (Cranioplasty)**:
