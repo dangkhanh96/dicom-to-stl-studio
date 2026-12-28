@@ -33,27 +33,33 @@
 
 ## Cấu trúc mã nguồn
 
-- `static/index.html`: Giao diện web Studio v10 hoàn chỉnh (chạy độc lập ngay trên trình duyệt, hỗ trợ `.dcm`, thư mục DICOM, `.zip`, RLE & JPEG Lossless 16-bit).
+- `static/index.html`: Giao diện web Studio v10 **100% Offline** (nhúng sẵn toàn bộ CSS/JS, không cần internet, hỗ trợ `.dcm`, thư mục DICOM, `.zip`, RLE & JPEG Lossless 16-bit).
+- `desktop_app.py`: Vỏ phần mềm Desktop Windows (dùng `pywebview` Edge WebView2 + hộp thoại **Save As...** chuẩn Windows).
+- `build_windows_exe.bat`: Tập lệnh 1-click tự đóng gói `DICOM_STL_Studio.exe` trên Windows.
+- `scripts/build_offline_html.py`: Công cụ biên dịch CSS offline nội tuyến không phụ thuộc CDN.
 - `dicom_processor.py`: Lõi đọc DICOM Python + CLI (hỗ trợ cả JPEG2000 qua `pydicom` + `pylibjpeg`).
 - `cranioplasty.py`: Công cụ CLI tự động tìm trục đối xứng, khớp gờ xương 360° và xuất 3 file STL.
 - `app.py`: Máy chủ web FastAPI cục bộ.
-- `sample_generator.py`: Tạo bộ dữ liệu CT DICOM mẫu để kiểm thử.
 
-## Cách chạy trên máy cá nhân
+## Cách chạy Offline trên PC Windows như phần mềm
 
-### Cách 1: Mở trực tiếp giao diện web (không cần cài Python)
-Mở file `static/index.html` bằng Chrome / Edge / Safari và kéo thả thư mục file `.dcm` hoặc gói `.zip` vào.
+### Cách 1: Tải sẵn phần mềm `DICOM_STL_Studio.exe` (Khuyên dùng — Không cần cài gì)
+1. Vào mục [**Releases**](https://github.com/dangkhanh96/dicom-to-stl-studio/releases/latest) của kho GitHub này.
+2. Tải file **`DICOM_STL_Studio.exe`** (Windows 10/11 64-bit).
+3. Click đúp mở chạy offline hoàn toàn như phần mềm y khoa độc lập (nếu Windows Defender SmartScreen hiện cảnh báo vì file chưa ký số, bấm *More info → Run anyway*).
 
-### Cách 2: Chạy bản Python đầy đủ (hỗ trợ thêm JPEG2000 & xử lý CLI hàng loạt)
+### Cách 2: Chạy bằng 1 file `DICOM_STL_Studio_Offline.html` (~275 KB, không cần mạng)
+Tải file `DICOM_STL_Studio_Offline.html` (hoặc `static/index.html`) mở bằng Edge/Chrome khi tắt mạng, có thể chọn *Tạo lối tắt → Mở dưới dạng cửa sổ* để ghim ra Desktop.
+
+### Cách 3: Tự đóng gói `.exe` trên máy Windows hoặc chạy bản Python CLI
+```bat
+:: Tự đóng gói file dist\DICOM_STL_Studio.exe trên Windows
+build_windows_exe.bat
+```
 ```bash
+# Hoặc chạy máy chủ cục bộ / CLI Python (hỗ trợ thêm JPEG2000)
 pip install -r requirements.txt
-
-# Chạy giao diện web cục bộ tại http://localhost:8000
 python3 app.py
-
-# Hoặc chạy dòng lệnh (CLI) chuyển đổi DICOM -> STL
 python3 dicom_processor.py /duong/dan/thu_muc_ct -o output_bone.stl --preset bone
-
-# Hoặc chạy dòng lệnh tự động vá khuyết sọ & xuất riêng STL miếng vá
 python3 cranioplasty.py /duong/dan/thu_muc_ct -o ket_qua_va_so --hu 300 --z-min 0.30
 ```

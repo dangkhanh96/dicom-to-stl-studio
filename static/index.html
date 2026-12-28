@@ -4,7 +4,6 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>DICOM to STL Studio v10 — CT Sọ &amp; CT Cột sống</title>
-  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
   <style>
     :root {
       --background: #0b0f17;
@@ -20,6 +19,242 @@
       --success: #22c55e;
       --warning: #f59e0b;
       --error: #f43f5e;
+    }
+    *, ::before, ::after {
+      box-sizing: border-box;
+      border-width: 0;
+      border-style: solid;
+      border-color: var(--border);
+    }
+    html {
+      line-height: 1.5;
+      -webkit-text-size-adjust: 100%;
+      font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    }
+    body {
+      margin: 0;
+      line-height: inherit;
+    }
+    h1, h2, h3, h4, p, ul, ol, figure, blockquote {
+      margin: 0;
+    }
+    h1, h2, h3, h4 {
+      font-size: inherit;
+      font-weight: inherit;
+    }
+    button, input, optgroup, select, textarea {
+      font-family: inherit;
+      font-feature-settings: inherit;
+      font-variation-settings: inherit;
+      font-size: 100%;
+      font-weight: inherit;
+      line-height: inherit;
+      letter-spacing: inherit;
+      color: inherit;
+      margin: 0;
+      padding: 0;
+    }
+    button, select {
+      text-transform: none;
+    }
+    button, [type="button"], [type="reset"], [type="submit"] {
+      -webkit-appearance: button;
+      background-color: transparent;
+      background-image: none;
+    }
+    button:not(:disabled), [role="button"]:not(:disabled) {
+      cursor: pointer;
+    }
+    svg, img, video, canvas {
+      display: block;
+      vertical-align: middle;
+    }
+    code, pre {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+    }
+    [hidden] {
+      display: none !important;
+    }
+    /* Compiled Offline Utility Classes (100% zero-CDN coverage) */
+    .border { border-width: 1px; }
+    .gap-1 { gap: 0.25rem; }
+    .gap-1\.5 { gap: 0.375rem; }
+    .gap-2 { gap: 0.5rem; }
+    .gap-2\.5 { gap: 0.625rem; }
+    .gap-3 { gap: 0.75rem; }
+    .gap-4 { gap: 1rem; }
+    .m-0 { margin: 0px; }
+    .p-0 { padding: 0px; }
+    .p-0\.5 { padding: 0.125rem; }
+    .p-2 { padding: 0.5rem; }
+    .p-3 { padding: 0.75rem; }
+    .p-3\.5 { padding: 0.875rem; }
+    .p-4 { padding: 1rem; }
+    .p-5 { padding: 1.25rem; }
+    .border-b { border-bottom-width: 1px; }
+    .border-t { border-top-width: 1px; }
+    .border-t-2 { border-top-width: 2px; }
+    .gap-x-4 { column-gap: 1rem; }
+    .gap-x-5 { column-gap: 1.25rem; }
+    .gap-y-1 { row-gap: 0.25rem; }
+    .gap-y-1\.5 { row-gap: 0.375rem; }
+    .mx-auto { margin-left: auto; margin-right: auto; }
+    .px-1\.5 { padding-left: 0.375rem; padding-right: 0.375rem; }
+    .px-2 { padding-left: 0.5rem; padding-right: 0.5rem; }
+    .px-2\.5 { padding-left: 0.625rem; padding-right: 0.625rem; }
+    .px-3 { padding-left: 0.75rem; padding-right: 0.75rem; }
+    .px-3\.5 { padding-left: 0.875rem; padding-right: 0.875rem; }
+    .py-0\.5 { padding-top: 0.125rem; padding-bottom: 0.125rem; }
+    .py-1 { padding-top: 0.25rem; padding-bottom: 0.25rem; }
+    .py-1\.5 { padding-top: 0.375rem; padding-bottom: 0.375rem; }
+    .py-2 { padding-top: 0.5rem; padding-bottom: 0.5rem; }
+    .py-2\.5 { padding-top: 0.625rem; padding-bottom: 0.625rem; }
+    .py-4 { padding-top: 1rem; padding-bottom: 1rem; }
+    .py-8 { padding-top: 2rem; padding-bottom: 2rem; }
+    .mt-0\.5 { margin-top: 0.125rem; }
+    .mt-1 { margin-top: 0.25rem; }
+    .pb-3 { padding-bottom: 0.75rem; }
+    .pl-5 { padding-left: 1.25rem; }
+    .pr-0\.5 { padding-right: 0.125rem; }
+    .pt-0\.5 { padding-top: 0.125rem; }
+    .pt-1 { padding-top: 0.25rem; }
+    .pt-1\.5 { padding-top: 0.375rem; }
+    .pt-2 { padding-top: 0.5rem; }
+    .absolute { position: absolute; }
+    .accent-\[var\(--primary\)\] { accent-color: var(--primary); }
+    .antialiased { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
+    .aspect-square { aspect-ratio: 1 / 1; }
+    .bg-\[var\(--background\)\] { background-color: var(--background); }
+    .bg-\[var\(--card\)\] { background-color: var(--card); }
+    .bg-\[var\(--content\)\] { background-color: var(--content); }
+    .bg-\[var\(--primary\)\] { background-color: var(--primary); }
+    .bg-\[var\(--secondary\)\] { background-color: var(--secondary); }
+    .bg-black { background-color: #000000; }
+    .bg-black\/70 { background-color: rgba(0, 0, 0, 0.7); }
+    .bg-black\/75 { background-color: rgba(0, 0, 0, 0.75); }
+    .block { display: block; }
+    .border-\[var\(--border\)\] { border-color: var(--border); }
+    .border-\[var\(--primary\)\] { border-color: var(--primary); }
+    .border-dashed { border-style: dashed; }
+    .bottom-2 { bottom: 0.5rem; }
+    .cursor-grab { cursor: grab; }
+    .cursor-pointer { cursor: pointer; }
+    .flex { display: flex; }
+    .flex-col { flex-direction: column; }
+    .flex-wrap { flex-wrap: wrap; }
+    .font-bold { font-weight: 700; }
+    .font-medium { font-weight: 500; }
+    .font-mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace; }
+    .font-semibold { font-weight: 600; }
+    .grid { display: grid; }
+    .grid-cols-1 { grid-template-columns: repeat(1, minmax(0, 1fr)); }
+    .grid-cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .grid-cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .h-10 { height: 2.5rem; }
+    .h-11 { height: 2.75rem; }
+    .h-2 { height: 0.5rem; }
+    .h-2\.5 { height: 0.625rem; }
+    .h-3\.5 { height: 0.875rem; }
+    .h-5 { height: 1.25rem; }
+    .h-8 { height: 2rem; }
+    .h-full { height: 100%; }
+    .inline-block { display: inline-block; }
+    .inline-flex { display: inline-flex; }
+    .inset-0 { inset: 0px; }
+    .items-center { align-items: center; }
+    .items-start { align-items: flex-start; }
+    .justify-between { justify-content: space-between; }
+    .justify-center { justify-content: center; }
+    .leading-relaxed { line-height: 1.625; }
+    .leading-tight { line-height: 1.25; }
+    .left-2 { left: 0.5rem; }
+    .max-h-48 { max-height: 12rem; }
+    .max-h-full { max-height: 100%; }
+    .max-w-3xl { max-width: 48rem; }
+    .max-w-7xl { max-width: 80rem; }
+    .max-w-full { max-width: 100%; }
+    .max-w-xl { max-width: 36rem; }
+    .min-w-0 { min-width: 0px; }
+    .overflow-hidden { overflow: hidden; }
+    .overflow-y-auto { overflow-y: auto; }
+    .pointer-events-none { pointer-events: none; }
+    .relative { position: relative; }
+    .right-2 { right: 0.5rem; }
+    .rounded { border-radius: 0.25rem; }
+    .rounded-2xl { border-radius: 1rem; }
+    .rounded-full { border-radius: 9999px; }
+    .rounded-lg { border-radius: 0.5rem; }
+    .rounded-md { border-radius: 0.375rem; }
+    .rounded-sm { border-radius: 0.125rem; }
+    .rounded-xl { border-radius: 0.75rem; }
+    .select-none { user-select: none; }
+    .shrink-0 { flex-shrink: 0; }
+    .space-y-0\.5 > :not([hidden]) ~ :not([hidden]) { margin-top: 0.125rem; }
+    .space-y-1 > :not([hidden]) ~ :not([hidden]) { margin-top: 0.25rem; }
+    .space-y-1\.5 > :not([hidden]) ~ :not([hidden]) { margin-top: 0.375rem; }
+    .space-y-2 > :not([hidden]) ~ :not([hidden]) { margin-top: 0.5rem; }
+    .space-y-3 > :not([hidden]) ~ :not([hidden]) { margin-top: 0.75rem; }
+    .space-y-3\.5 > :not([hidden]) ~ :not([hidden]) { margin-top: 0.875rem; }
+    .space-y-4 > :not([hidden]) ~ :not([hidden]) { margin-top: 1rem; }
+    .space-y-6 > :not([hidden]) ~ :not([hidden]) { margin-top: 1.5rem; }
+    .text-\[10px\] { font-size: 10px; line-height: 1.35; }
+    .text-\[11px\] { font-size: 11px; line-height: 1.35; }
+    .text-\[var\(--foreground\)\] { color: var(--foreground); }
+    .text-\[var\(--muted-foreground\)\] { color: var(--muted-foreground); }
+    .text-\[var\(--primary\)\] { color: var(--primary); }
+    .text-\[var\(--primary-foreground\)\] { color: var(--primary-foreground); }
+    .text-\[var\(--secondary-foreground\)\] { color: var(--secondary-foreground); }
+    .text-base { font-size: 1rem; line-height: 1.5rem; }
+    .text-center { text-align: center; }
+    .text-left { text-align: left; }
+    .text-sm { font-size: 0.875rem; line-height: 1.25rem; }
+    .text-white { color: #ffffff; }
+    .text-xl { font-size: 1.25rem; line-height: 1.75rem; }
+    .text-xs { font-size: 0.75rem; line-height: 1rem; }
+    .top-2 { top: 0.5rem; }
+    .tracking-tight { letter-spacing: -0.025em; }
+    .tracking-wider { letter-spacing: 0.05em; }
+    .transition-all { transition-property: all; transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1); transition-duration: 150ms; }
+    .transition-colors { transition-property: color, background-color, border-color, text-decoration-color, fill, stroke; transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1); transition-duration: 150ms; }
+    .transition-opacity { transition-property: opacity; transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1); transition-duration: 150ms; }
+    .truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .uppercase { text-transform: uppercase; }
+    .w-10 { width: 2.5rem; }
+    .w-11 { width: 2.75rem; }
+    .w-2 { width: 0.5rem; }
+    .w-2\.5 { width: 0.625rem; }
+    .w-20 { width: 5rem; }
+    .w-3 { width: 0.75rem; }
+    .w-3\.5 { width: 0.875rem; }
+    .w-5 { width: 1.25rem; }
+    .w-8 { width: 2rem; }
+    .w-full { width: 100%; }
+    .hidden { display: none !important; }
+    .active\:cursor-grabbing:active { cursor: grabbing; }
+    .disabled\:cursor-not-allowed:disabled { cursor: not-allowed; }
+    .disabled\:opacity-35:disabled { opacity: 0.35; }
+    .disabled\:opacity-40:disabled { opacity: 0.4; }
+    .group:hover .group-hover\:text-\[var\(--primary\)\] { color: var(--primary); }
+    .hover\:border-\[var\(--error\)\]:hover { border-color: var(--error); }
+    .hover\:border-\[var\(--primary\)\]:hover { border-color: var(--primary); }
+    .hover\:border-\[var\(--warning\)\]:hover { border-color: var(--warning); }
+    .hover\:opacity-90:hover { opacity: 0.9; }
+    .hover\:text-\[var\(--foreground\)\]:hover { color: var(--foreground); }
+    @media (min-width: 640px) {
+      .sm\:px-5 { padding-left: 1.25rem; padding-right: 1.25rem; }
+      .sm\:py-14 { padding-top: 3.5rem; padding-bottom: 3.5rem; }
+      .sm\:grid-cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .sm\:text-2xl { font-size: 1.5rem; line-height: 2rem; }
+      .sm\:text-lg { font-size: 1.125rem; line-height: 1.75rem; }
+      .sm\:text-sm { font-size: 0.875rem; line-height: 1.25rem; }
+    }
+    @media (min-width: 768px) {
+      .md\:grid-cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (min-width: 1024px) {
+      .lg\:col-span-4 { grid-column: span 4 / span 4; }
+      .lg\:col-span-8 { grid-column: span 8 / span 8; }
+      .lg\:grid-cols-12 { grid-template-columns: repeat(12, minmax(0, 1fr)); }
     }
     * { box-sizing: border-box; }
     input[type="range"] { accent-color: var(--primary); }
@@ -3093,8 +3328,41 @@
   }
 
   // =========================================================================
-  // 6. BINARY STL EXPORT
+  // 6. BINARY STL EXPORT (+ NATIVE DESKTOP SAVE DIALOG BRIDGE)
   // =========================================================================
+  function bytesToBase64Chunked(u8) {
+    let bin = '';
+    const CHUNK = 0x8000;
+    for (let i = 0; i < u8.length; i += CHUNK) {
+      bin += String.fromCharCode.apply(null, u8.subarray(i, Math.min(i + CHUNK, u8.length)));
+    }
+    return btoa(bin);
+  }
+
+  function triggerFileSave(data, filename, mimeType, successHtml) {
+    if (window.pywebview && window.pywebview.api && typeof window.pywebview.api.save_file === 'function') {
+      const u8 = (typeof data === 'string')
+        ? new TextEncoder().encode(data)
+        : (data instanceof Uint8Array ? data : new Uint8Array(data));
+      const b64 = bytesToBase64Chunked(u8);
+      Promise.resolve(window.pywebview.api.save_file(filename, b64))
+        .then((res) => {
+          if (res && res.ok) showStatus(`${successHtml} → <code>${res.path}</code>`, 'success');
+          else if (res && res.cancelled) showStatus('Đã hủy thao tác lưu file.', 'info');
+          else showStatus(`Lỗi lưu file: ${(res && res.error) || 'Không xác định'}`, 'error');
+        })
+        .catch((err) => showStatus(`Lỗi lưu file: ${err?.message || err}`, 'error'));
+      return;
+    }
+    const blob = new Blob([data], { type: mimeType });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = filename;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showStatus(successHtml, 'success');
+  }
+
   function exportBinarySTL(mesh, filename) {
     const nFaces = mesh.faces.length / 3;
     const buffer = new ArrayBuffer(84 + nFaces * 50);
@@ -3122,13 +3390,12 @@
       view.setUint16(off+48, 0, true);
       off += 50;
     }
-    const blob = new Blob([buffer], { type: 'application/octet-stream' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url; a.download = filename;
-    document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-    showStatus(`Đã xuất <strong>${filename}</strong> (${(buffer.byteLength/1024).toFixed(1)} KB, ${nFaces.toLocaleString()} tam giác, tỷ lệ 1:1 mm).`, 'success');
+    triggerFileSave(
+      buffer,
+      filename,
+      'application/octet-stream',
+      `Đã xuất <strong>${filename}</strong> (${(buffer.byteLength/1024).toFixed(1)} KB, ${nFaces.toLocaleString()} tam giác, tỷ lệ 1:1 mm).`
+    );
   }
 
   // =========================================================================
@@ -4832,15 +5099,14 @@
       } : null,
     };
     const json = JSON.stringify(payload, null, 2);
-    const blob = new Blob([json], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `du_an_${state.appMode || 'ct'}_${new Date().toISOString().slice(0, 10)}.ctproj.json`;
-    document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    const filename = `du_an_${state.appMode || 'ct'}_${new Date().toISOString().slice(0, 10)}.ctproj.json`;
     const nEdited = (payload.edits?.origDelta?.idx.length || 0) + (payload.edits?.patchDelta?.idx.length || 0);
-    showStatus(`Đã lưu dự án <strong>.ctproj.json</strong> (gồm toàn bộ thông số, cấu hình CAD, ${state.measures2D.length} nét đo &amp; ${nEdited.toLocaleString()} voxel đã chỉnh sửa).`, 'success');
+    triggerFileSave(
+      json,
+      filename,
+      'application/json',
+      `Đã lưu dự án <strong>${filename}</strong> (gồm toàn bộ thông số, cấu hình CAD, ${state.measures2D.length} nét đo &amp; ${nEdited.toLocaleString()} voxel đã chỉnh sửa).`
+    );
     return payload;
   }
 

@@ -1,0 +1,98 @@
+name: Build Windows Offline App (.EXE)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "static/index.html"
+      - "desktop_app.py"
+      - "assets/app_icon.ico"
+      - "requirements-desktop.txt"
+      - ".github/workflows/build-windows.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Verify offline HTML has zero external CDN dependencies
+        shell: pwsh
+        run: |
+          $html = Get-Content -Raw -Encoding UTF8 "static/index.html"
+          if ($html -match '<(script|link)\b[^>]+https?://') {
+            Write-Error "static/index.html still contains an external CDN script/link!"
+            exit 1
+          }
+          Write-Host "Verified static/index.html is 100% offline ($($html.Length) chars)."
+
+      - name: Install desktop packaging dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-desktop.txt
+
+      - name: Build single-file Windows DICOM_STL_Studio.exe
+        run: |
+          pyinstaller --noconfirm --clean --onefile --windowed `
+            --name "DICOM_STL_Studio" `
+            --icon "assets/app_icon.ico" `
+            --add-data "static/index.html;static" `
+            --collect-all webview `
+            --collect-all pythonnet `
+            --collect-all clr_loader `
+            --hidden-import webview.platforms.winforms `
+            --hidden-import webview.platforms.edgechromium `
+            desktop_app.py
+        shell: pwsh
+
+      - name: Prepare release artifacts
+        shell: pwsh
+        run: |
+          if (!(Test-Path "dist/DICOM_STL_Studio.exe")) {
+            Write-Error "Build failed: dist/DICOM_STL_Studio.exe not found"
+            exit 1
+          }
+          Copy-Item "static/index.html" "dist/DICOM_STL_Studio_Offline.html"
+          Get-Item "dist/DICOM_STL_Studio.exe", "dist/DICOM_STL_Studio_Offline.html" | Format-Table Name, Length
+
+      - name: Upload Windows EXE artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: DICOM_STL_Studio-Windows
+          path: |
+            dist/DICOM_STL_Studio.exe
+            dist/DICOM_STL_Studio_Offline.html
+
+      - name: Publish latest Windows Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: pwsh
+        run: |
+          $tag = "v10-windows"
+          $notes = @(
+            '## DICOM -> STL Studio (Windows 10/11 — 100% Offline)',
+            '',
+            '### Cách dùng trên máy tính Windows (không cần mạng, không cần cài Python)',
+            '1. **Phần mềm chạy ngay (`DICOM_STL_Studio.exe`)**: Tải file về PC, click đúp mở trực tiếp cửa sổ phần mềm riêng. Hỗ trợ hộp thoại **Save As...** của Windows khi xuất file `.STL` hoặc lưu dự án `.ctproj.json`.',
+            '2. **Bản 1 file HTML siêu nhẹ (`DICOM_STL_Studio_Offline.html`)**: Mở trực tiếp bằng Chrome / Edge kể cả khi ngắt mạng hoàn toàn.'
+          ) -join "`n"
+          gh release view $tag 2>$null | Out-Null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $tag "dist/DICOM_STL_Studio.exe" "dist/DICOM_STL_Studio_Offline.html" --clobber
+            gh release edit $tag --title "DICOM -> STL Studio — Windows Offline (.EXE)" --notes $notes --latest
+          } else {
+            gh release create $tag "dist/DICOM_STL_Studio.exe" "dist/DICOM_STL_Studio_Offline.html" `
+              --title "DICOM -> STL Studio — Windows Offline (.EXE)" `
+              --notes $notes `
+              --latest
+          }
