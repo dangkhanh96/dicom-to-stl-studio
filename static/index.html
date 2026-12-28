@@ -266,6 +266,19 @@
 <body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-0">
   <div id="appRoot" class="max-w-7xl mx-auto px-3 sm:px-5 py-4 space-y-4">
 
+    <!-- DESKTOP AUTO-UPDATE BANNER (Only shown in Windows .EXE when an update is ready) -->
+    <div id="updateReadyBanner" class="hidden rounded-xl bg-[var(--card)] border border-[var(--primary)] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2.5 text-xs">
+      <div id="updateBannerText" class="leading-relaxed"></div>
+      <div class="flex items-center gap-1.5 shrink-0">
+        <button id="btnApplyUpdateNow" type="button" class="px-3 py-1 rounded-lg text-xs font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 transition-opacity">
+          Áp dụng ngay
+        </button>
+        <button id="btnDismissUpdate" type="button" class="px-2 py-1 rounded-lg text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)]">
+          Để sau
+        </button>
+      </div>
+    </div>
+
     <!-- START SCREEN: 2 Clear Mode Choices (CT Sọ vs CT Cột sống) -->
     <section id="modeChooserScreen" class="max-w-3xl mx-auto py-8 sm:py-14 space-y-6">
       <div class="text-center space-y-2">
@@ -378,6 +391,9 @@
           Mở dự án
           <input id="projectFileInput" type="file" accept=".json,.ctproj.json,application/json" class="hidden" />
         </label>
+        <button id="btnDesktopUpdate" type="button" title="Kiểm tra &amp; tự động tải phiên bản mới nhất (chỉ tốn vài trăm KB)" class="hidden inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-[var(--card)] border border-[var(--border)] hover:border-[var(--primary)] transition-colors">
+          Cập nhật
+        </button>
       </div>
     </header>
 
@@ -5887,6 +5903,102 @@
 
   window.addEventListener('themechange', () => renderGL());
   window.addEventListener('resize', () => { renderGL(); drawEditHud(); drawSliceHud(); });
+
+  // =========================================================================
+  // 11. WINDOWS DESKTOP AUTO-UPDATER (HOT-UPDATE ~295 KB & EXE SELF-UPDATE)
+  // =========================================================================
+  let desktopUpdaterReady = false;
+  let pendingExeUpdate = null;
+
+  function showUpdateBanner(htmlMsg, btnText, onApply) {
+    $('updateBannerText').innerHTML = htmlMsg;
+    const btn = $('btnApplyUpdateNow');
+    btn.textContent = btnText;
+    btn.disabled = false;
+    btn.onclick = onApply;
+    $('updateReadyBanner').classList.remove('hidden');
+  }
+
+  async function runDesktopUpdateCheck(isManual = false) {
+    const api = window.pywebview && window.pywebview.api;
+    if (!api || typeof api.check_and_update !== 'function') return;
+    const btn = $('btnDesktopUpdate');
+    if (isManual) {
+      btn.disabled = true;
+      btn.textContent = 'Đang kiểm tra...';
+    }
+    try {
+      const res = await api.check_and_update();
+      if (!res) return;
+      if (res.status === 'updated_html') {
+        btn.textContent = 'Có bản mới!';
+        btn.style.borderColor = 'var(--primary)';
+        const noteTxt = res.notes ? ` · ${res.notes}` : '';
+        showUpdateBanner(
+          `<strong>Đã tự động tải xong bản cập nhật mới</strong> (<code>${res.commit || res.version}</code> · ${res.size_kb || 290} KB${noteTxt}). Đã lưu offline sẵn trên máy!`,
+          'Áp dụng ngay (1 giây)',
+          () => { btn.disabled = true; api.reload_app(); }
+        );
+      } else if (res.status === 'exe_update_available') {
+        pendingExeUpdate = res;
+        btn.textContent = 'Bản .EXE mới!';
+        btn.style.borderColor = 'var(--warning)';
+        showUpdateBanner(
+          `<strong>Có bản phần mềm Windows .EXE mới</strong> (<code>${res.commit || res.version}</code>). Bấm để tự tải và khởi động lại.`,
+          'Tự cập nhật & Khởi động lại',
+          async () => {
+            const applyBtn = $('btnApplyUpdateNow');
+            applyBtn.disabled = true;
+            applyBtn.textContent = 'Đang tải bản mới...';
+            const r = await api.install_exe_update(res.exe_url, res.exe_sha256 || '');
+            if (!r || !r.ok) {
+              applyBtn.disabled = false;
+              applyBtn.textContent = 'Thử lại';
+              showStatus(`Không thể tự cập nhật .EXE: ${(r && r.error) || 'Lỗi kết nối'}`, 'error');
+            }
+          }
+        );
+      } else if (res.status === 'up_to_date') {
+        btn.textContent = `Cập nhật (${res.commit ? res.commit.slice(0, 7) : 'Mới nhất'})`;
+        if (isManual) showStatus('Bạn đang dùng <strong>phiên bản mới nhất</strong>!', 'success');
+      } else if (res.status === 'offline') {
+        btn.textContent = 'Cập nhật (Offline)';
+        if (isManual) showStatus('Máy đang không có kết nối mạng — phần mềm tiếp tục chạy bình thường ở <strong>chế độ Offline 100%</strong>.', 'info');
+      } else if (isManual && res.error) {
+        btn.textContent = 'Cập nhật';
+        showStatus(`Kiểm tra cập nhật gặp lỗi: ${res.error}`, 'warning');
+      }
+    } catch (_) {
+      if (isManual) showStatus('Không thể kết nối kiểm tra cập nhật — đang chạy chế độ Offline.', 'info');
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  function initDesktopAutoUpdater() {
+    if (desktopUpdaterReady) return;
+    const api = window.pywebview && window.pywebview.api;
+    if (!api || typeof api.check_and_update !== 'function') return;
+    desktopUpdaterReady = true;
+
+    $('btnDesktopUpdate').classList.remove('hidden');
+    $('btnDesktopUpdate').addEventListener('click', () => runDesktopUpdateCheck(true));
+    $('btnDismissUpdate').addEventListener('click', () => $('updateReadyBanner').classList.add('hidden'));
+
+    if (typeof api.get_app_info === 'function') {
+      Promise.resolve(api.get_app_info()).then((info) => {
+        if (info && info.commit && info.commit !== 'local') {
+          $('btnDesktopUpdate').textContent = `Cập nhật (${String(info.commit).slice(0, 7)})`;
+        }
+      }).catch(() => {});
+    }
+    // Silent non-blocking background update check 1.2s after launch
+    setTimeout(() => runDesktopUpdateCheck(false), 1200);
+  }
+
+  window.addEventListener('pywebviewready', initDesktopAutoUpdater, { once: true });
+  if (window.pywebview && window.pywebview.api) initDesktopAutoUpdater();
+  setTimeout(initDesktopAutoUpdater, 800);
 
   // Start cleanly on the 2-mode selection screen (CT Sọ vs CT Cột sống)
   updateAutoRotateBtn();

@@ -43,10 +43,10 @@
 
 ## Cách chạy Offline trên PC Windows như phần mềm
 
-### Cách 1: Tải sẵn phần mềm `DICOM_STL_Studio.exe` (Khuyên dùng — Không cần cài gì)
-1. Vào mục [**Releases**](https://github.com/dangkhanh96/dicom-to-stl-studio/releases/latest) của kho GitHub này.
-2. Tải file **`DICOM_STL_Studio.exe`** (Windows 10/11 64-bit).
-3. Click đúp mở chạy offline hoàn toàn như phần mềm y khoa độc lập (nếu Windows Defender SmartScreen hiện cảnh báo vì file chưa ký số, bấm *More info → Run anyway*).
+### Cách 1: Tải sẵn phần mềm `DICOM_STL_Studio.exe` (Khuyên dùng — Tự động cập nhật, không cần tải lại)
+1. Vào mục [**Releases**](https://github.com/dangkhanh96/dicom-to-stl-studio/releases/latest) của kho GitHub này và tải **`DICOM_STL_Studio.exe`** **1 lần duy nhất**.
+2. Click đúp mở chạy offline hoàn toàn như phần mềm y khoa độc lập (nếu lần đầu Windows Defender SmartScreen hiện cảnh báo, bấm *More info → Run anyway*).
+3. **Tự động cập nhật tức thì (~300 KB, < 1 giây)**: Mỗi khi có bản mới và máy có mạng, phần mềm tự tải ngầm gói cập nhật nhỏ xác thực SHA-256 rồi lưu sẵn trên máy (bấm **Áp dụng ngay** để dùng luôn không cần tải lại file `.exe` hay gặp lại SmartScreen). Khi rút mạng vẫn chạy bình thường 100% Offline.
 
 ### Cách 2: Chạy bằng 1 file `DICOM_STL_Studio_Offline.html` (~275 KB, không cần mạng)
 Tải file `DICOM_STL_Studio_Offline.html` (hoặc `static/index.html`) mở bằng Edge/Chrome khi tắt mạng, có thể chọn *Tạo lối tắt → Mở dưới dạng cửa sổ* để ghim ra Desktop.
