@@ -2837,6 +2837,20 @@
               const vo = samplePad(sOrig, ox + ux * rr, oy + uy * rr, oz + uz * rr);
               if (vo > maxOrigRay) maxOrigRay = vo;
             }
+            // In lower/equatorial temporal region (theta < 12.5°), temporal wall is vertical:
+            // check strictly INWARD along same-Z axial ray to remove any sliver stacking OUTSIDE intact bone
+            // without ever casting shadows on high vertex slices or into the defect!
+            if (theta < 0.22 && maxOrigRay < 80.0) {
+              const rXY = Math.hypot(vx, vy);
+              if (rXY > 24.0) {
+                const u2x = vx / rXY, u2y = vy / rXY;
+                const r2Min = Math.max(18.0, rXY - 7.5);
+                for (let rr = rXY - 1.0; rr >= r2Min; rr -= 1.25) {
+                  const vo2 = samplePad(sOrig, ox + u2x * rr, oy + u2y * rr, pzMm);
+                  if (vo2 > maxOrigRay) maxOrigRay = vo2;
+                }
+              }
+            }
           }
           const rimCutVal = -maxOrigRay + (marginHU || 0);
           const val = Math.min(curveVal, rimCutVal);
