@@ -972,7 +972,7 @@
     viewLayer: 'both',     // 'both' | 'patch' | 'full' | 'orig'
     renderMode: 'solid',   // 'solid' | 'wire' | 'xray' | 'heatmap'
     autoRotate: true,
-    cam: { yaw: -0.75, pitch: 0.22, dist: 2.35, panX: 0, panY: 0 },
+    cam: { yaw: 0.0, pitch: 0.04, dist: 2.35, panX: 0, panY: 0 },
   };
 
   const $ = (id) => document.getElementById(id);
@@ -1547,12 +1547,18 @@
     $('selectDownsample').value = String(state.downsample);
 
     const isSkull = state.appMode === 'skull';
-    setVolume({ data, nz, ny, nx, dz, dy, dx, huMin, huMax, name: seriesObj.name }, isSkull);
+    if (isSkull) { state.autoRotate = false; updateAutoRotateBtn(); }
+    const volObj = { data, nz, ny, nx, dz, dy, dx, huMin, huMax, name: seriesObj.name };
+    setVolume(volObj, isSkull);
+    const al = volObj.autoAligned;
+    const alignMsg = (isSkull && al && al.applied)
+      ? ` · Đã tự động căn thẳng 2 mắt &amp; cân bằng 3 mặt cắt (Yaw ${al.yawDeg >= 0 ? '+' : ''}${al.yawDeg.toFixed(1)}°, Roll ${al.rollDeg >= 0 ? '+' : ''}${al.rollDeg.toFixed(1)}°, Pitch ${al.pitchDeg >= 0 ? '+' : ''}${al.pitchDeg.toFixed(1)}°)!`
+      : (isSkull ? ' · Đã tự động căn thẳng 2 mắt, đối xứng 3D &amp; dựng riêng miếng vá phần khuyết!' : ' · Sẵn sàng cắt lọc / tách từng đốt sống &amp; xuất STL!');
     showStatus(
       `Đã tải <strong>${nz} lát cắt ${seriesObj.plane}</strong> (${nx}×${ny}, ${dx.toFixed(2)}×${dy.toFixed(2)}×${dz.toFixed(2)} mm)` +
       (extraNote ? ` · ${extraNote}` : '') +
-      (totalSeriesCount > 1 ? ` · Đã tách từ ${totalSeriesCount} chuỗi CT.` : '.') +
-      (isSkull ? ' Đã tự động căn trục đối xứng &amp; dựng riêng miếng vá phần khuyết!' : ' Sẵn sàng cắt lọc / tách từng đốt sống &amp; xuất STL!'),
+      (totalSeriesCount > 1 ? ` · Đã tách từ ${totalSeriesCount} chuỗi CT` : '') +
+      alignMsg,
       'success'
     );
   }
@@ -1993,10 +1999,10 @@
     }
 
     let bestOff = initOffX, bestYaw = 0, bestRoll = 0, bestScore = evalDice(bestOff, 0, 0, boneDil);
-    // Stage 1: Global 3D coarse search (offsetX × yaw × roll on smoothed bone)
-    for (let off = initOffX - 24; off <= initOffX + 24; off += 4) {
-      for (let yaw = -16; yaw <= 16; yaw += 4) {
-        for (let roll = -8; roll <= 8; roll += 8) {
+    // Stage 1: Global 3D coarse search (offsetX × yaw ±30° × roll ±24° on smoothed bone)
+    for (let off = initOffX - 24; off <= initOffX + 24; off += 6) {
+      for (let yaw = -30; yaw <= 30; yaw += 6) {
+        for (let roll = -24; roll <= 24; roll += 6) {
           const s = evalDice(off, yaw, roll, boneDil);
           if (s > bestScore) { bestScore = s; bestOff = off; bestYaw = yaw; bestRoll = roll; }
         }
@@ -2005,15 +2011,15 @@
     // Stage 2: Exact fine coordinate descent on sharp cortical bone mask
     bestScore = evalDice(bestOff, bestYaw, bestRoll, bone);
     for (const [stepO, stepA] of [[2.0, 2.0], [0.5, 0.5], [0.25, 0.25]]) {
-      for (let pass = 0; pass < 6; pass++) {
+      for (let pass = 0; pass < 8; pass++) {
         let improved = false;
         for (const dO of [-stepO, 0, stepO]) {
           for (const dY of [-stepA, 0, stepA]) {
             for (const dR of [-stepA, 0, stepA]) {
               if (!dO && !dY && !dR) continue;
-              const co = Math.max(-35, Math.min(35, bestOff + dO));
-              const cy = Math.max(-20, Math.min(20, bestYaw + dY));
-              const cr = Math.max(-15, Math.min(15, bestRoll + dR));
+              const co = Math.max(-42, Math.min(42, bestOff + dO));
+              const cy = Math.max(-35, Math.min(35, bestYaw + dY));
+              const cr = Math.max(-30, Math.min(30, bestRoll + dR));
               const s = evalDice(co, cy, cr, bone);
               if (s > bestScore + 1e-4) { bestScore = s; bestOff = co; bestYaw = cy; bestRoll = cr; improved = true; }
             }
@@ -2040,6 +2046,148 @@
       defectSide: massRight < massLeft ? 'right' : 'left',
       dice: bestScore,
     };
+  }
+
+  // Automatic 3-axis anatomical skull alignment (Yaw + Roll + Pitch + Mid-Sagittal Center)
+  // Physically resamples vol.data via rigid 3D trilinear interpolation so:
+  //   - Both eyes look straight forward (Yaw = 0°, Roll = 0°, Pitch = 0°)
+  //   - All 3 MPR views (Axial, Coronal, Sagittal) & the 3D skull are level & balanced!
+  function autoStraightenSkullVolume(vol, huThreshold) {
+    const det = autoDetectSymmetryPlane(vol, huThreshold);
+    if (!det || det.dice < 0.15) return { aligned: false, yawDeg: 0, rollDeg: 0, pitchDeg: 0, offsetX: 0, detected: det };
+
+    // 1. Orthonormal mid-sagittal basis: eX = plane normal, uZ0 = superior orthogonal to eX, uY0 = cross(uZ0, eX) (+Y posterior)
+    const eX = getPlaneNormal(det.yawDeg, det.rollDeg);
+    let uZ0x = -eX[2] * eX[0], uZ0y = -eX[2] * eX[1], uZ0z = 1.0 - eX[2] * eX[2];
+    const uZ0Len = Math.hypot(uZ0x, uZ0y, uZ0z) || 1;
+    uZ0x /= uZ0Len; uZ0y /= uZ0Len; uZ0z /= uZ0Len;
+    // cross(uZ0, eX)
+    const uY0x = uZ0y * eX[2] - uZ0z * eX[1];
+    const uY0y = uZ0z * eX[0] - uZ0x * eX[2];
+    const uY0z = uZ0x * eX[1] - uZ0y * eX[0];
+
+    // 2. Estimate sagittal Pitch (chin up/down) from the INTACT hemisphere upper neurocranium [zTop - 85mm, zTop]
+    // Using only the intact hemisphere makes pitch estimation immune to even huge unilateral craniectomy defects!
+    const { nx, ny, nz, dx, dy, dz, data } = vol;
+    const midX = (nx - 1) * 0.5 * dx, midY = (ny - 1) * 0.5 * dy, midZ = (nz - 1) * 0.5 * dz;
+    const cx = midX + det.offsetX, cy = midY, cz = midZ;
+    const strideXY = Math.max(1, Math.floor(Math.max(nx, ny) / 64));
+    const strideZ = Math.max(1, Math.floor(nz / 48));
+    const nyx = ny * nx;
+    const intactSign = det.defectSide === 'right' ? -1 : 1;
+
+    const projPts = []; // [uY, uZ] on intact hemisphere
+    const zVals = [];
+    for (let z = 0; z < nz; z += strideZ) {
+      const pz = z * dz - cz;
+      const zOff = z * nyx;
+      for (let y = 0; y < ny; y += strideXY) {
+        const py = y * dy - cy;
+        const yOff = zOff + y * nx;
+        for (let x = 0; x < nx; x += strideXY) {
+          if (data[yOff + x] < huThreshold) continue;
+          const px = x * dx - cx;
+          const uX = px * eX[0] + py * eX[1] + pz * eX[2];
+          if (uX * intactSign < 2.0) continue;
+          const uY = px * uY0x + py * uY0y + pz * uY0z;
+          const uZ = px * uZ0x + py * uZ0y + pz * uZ0z;
+          projPts.push(uY, uZ);
+          zVals.push(uZ);
+        }
+      }
+    }
+
+    let pitchDeg = 0;
+    if (zVals.length > 60) {
+      zVals.sort((a, b) => a - b);
+      const zTop = zVals[Math.min(zVals.length - 1, Math.floor(zVals.length * 0.99))];
+      const zVaultMin = zTop - 68.0;
+      let sumY = 0, sumZ = 0, cnt = 0;
+      for (let i = 0; i < projPts.length; i += 2) {
+        if (projPts[i + 1] >= zVaultMin) { sumY += projPts[i]; sumZ += projPts[i + 1]; cnt++; }
+      }
+      if (cnt > 40) {
+        const mY = sumY / cnt, mZ = sumZ / cnt;
+        let cYY = 0, cYZ = 0, cZZ = 0;
+        for (let i = 0; i < projPts.length; i += 2) {
+          if (projPts[i + 1] < zVaultMin) continue;
+          const dy0 = projPts[i] - mY, dz0 = projPts[i + 1] - mZ;
+          cYY += dy0 * dy0; cYZ += dy0 * dz0; cZZ += dz0 * dz0;
+        }
+        cYY /= cnt; cYZ /= cnt; cZZ /= cnt;
+        const tr = cYY + cZZ;
+        const disc = Math.sqrt(Math.max(0, (cYY - cZZ) * (cYY - cZZ) + 4 * cYZ * cYZ));
+        const l1 = 0.5 * (tr + disc), l2 = Math.max(1e-4, 0.5 * (tr - disc));
+        // Only apply pitch correction when neurocranium shows clear AP elongation
+        if (l1 / l2 >= 1.15 && cYY > cZZ * 0.85) {
+          const rawPitchDeg = (0.5 * Math.atan2(2 * cYZ, cYY - cZZ)) * 180 / Math.PI;
+          if (Math.abs(rawPitchDeg) >= 2.0) {
+            pitchDeg = Math.max(-22, Math.min(22, Math.round(rawPitchDeg * 4) / 4));
+          }
+        }
+      }
+    }
+
+    // Skip resampling if the skull is already straight & centered
+    if (Math.abs(det.yawDeg) < 0.75 && Math.abs(det.rollDeg) < 0.75 && Math.abs(pitchDeg) < 1.5 && Math.abs(det.offsetX) < 2.0) {
+      vol.autoAligned = { applied: false, yawDeg: det.yawDeg, rollDeg: det.rollDeg, pitchDeg, offsetX: det.offsetX };
+      return { aligned: false, yawDeg: det.yawDeg, rollDeg: det.rollDeg, pitchDeg, offsetX: det.offsetX, detected: det };
+    }
+
+    // 3. Apply sagittal pitch rotation around eX
+    const pRad = pitchDeg * Math.PI / 180;
+    const cosP = Math.cos(pRad), sinP = Math.sin(pRad);
+    const eY = [cosP * uY0x + sinP * uZ0x, cosP * uY0y + sinP * uZ0y, cosP * uY0z + sinP * uZ0z];
+    const eZ = [-sinP * uY0x + cosP * uZ0x, -sinP * uY0y + cosP * uZ0y, -sinP * uY0z + cosP * uZ0z];
+
+    // 4. Fast incremental trilinear 3D resampling into straightened anatomical grid
+    // Preserve original TypedArray constructor (Int16Array / Float32Array) to keep memory compact!
+    const out = new data.constructor(data.length);
+    const bgHU = Math.max(-1024, Math.min(-1000, vol.huMin || -1000));
+    out.fill(bgHU);
+
+    const invDx = 1 / dx, invDy = 1 / dy, invDz = 1 / dz;
+    const stepXx = (dx * eX[0]) * invDx, stepXy = (dx * eX[1]) * invDy, stepXz = (dx * eX[2]) * invDz;
+    const stepYx = (dy * eY[0]) * invDx, stepYy = (dy * eY[1]) * invDy, stepYz = (dy * eY[2]) * invDz;
+    const stepZx = (dz * eZ[0]) * invDx, stepZy = (dz * eZ[1]) * invDy, stepZz = (dz * eZ[2]) * invDz;
+    const cxVox = cx * invDx, cyVox = cy * invDy, czVox = cz * invDz;
+    const halfX = (nx - 1) * 0.5, halfY = (ny - 1) * 0.5, halfZ = (nz - 1) * 0.5;
+    const maxXi = nx - 1.0001, maxYi = ny - 1.0001, maxZi = nz - 1.0001;
+
+    for (let z = 0; z < nz; z++) {
+      const dzV = z - halfZ;
+      const baseZx = cxVox + dzV * stepZx;
+      const baseZy = cyVox + dzV * stepZy;
+      const baseZz = czVox + dzV * stepZz;
+      const zOff = z * nyx;
+      for (let y = 0; y < ny; y++) {
+        const dyV = y - halfY;
+        let fx = baseZx + dyV * stepYx - halfX * stepXx;
+        let fy = baseZy + dyV * stepYy - halfX * stepXy;
+        let fz = baseZz + dyV * stepYz - halfX * stepXz;
+        const rowOff = zOff + y * nx;
+        for (let x = 0; x < nx; x++) {
+          if (fx >= 0 && fx < maxXi && fy >= 0 && fy < maxYi && fz >= 0 && fz < maxZi) {
+            const x0 = fx | 0, y0 = fy | 0, z0 = fz | 0;
+            const tx = fx - x0, ty = fy - y0, tz = fz - z0;
+            const b00 = z0 * nyx + y0 * nx + x0;
+            const b01 = b00 + nx, b10 = b00 + nyx, b11 = b10 + nx;
+            const c00 = data[b00] + (data[b00 + 1] - data[b00]) * tx;
+            const c01 = data[b01] + (data[b01 + 1] - data[b01]) * tx;
+            const c10 = data[b10] + (data[b10 + 1] - data[b10]) * tx;
+            const c11 = data[b11] + (data[b11 + 1] - data[b11]) * tx;
+            const c0 = c00 + (c01 - c00) * ty;
+            const c1 = c10 + (c11 - c10) * ty;
+            out[rowOff + x] = c0 + (c1 - c0) * tz;
+          }
+          fx += stepXx; fy += stepXy; fz += stepXz;
+        }
+      }
+    }
+
+    vol.data = out;
+    vol.autoAligned = { applied: true, yawDeg: det.yawDeg, rollDeg: det.rollDeg, pitchDeg, offsetX: det.offsetX };
+    return { aligned: true, yawDeg: det.yawDeg, rollDeg: det.rollDeg, pitchDeg, offsetX: det.offsetX, detected: det };
   }
 
   // =========================================================================
@@ -5713,14 +5861,27 @@
     $('btnRebuildPatch').disabled = false;
 
     if (runAutoSym && state.appMode === 'skull') {
-      const detected = autoDetectSymmetryPlane(vol, state.huMin);
+      let alignInfo = null;
+      if (!vol.autoAligned) {
+        alignInfo = autoStraightenSkullVolume(vol, state.huMin);
+      }
+      const detected = (alignInfo && !alignInfo.aligned && alignInfo.detected)
+        ? alignInfo.detected
+        : autoDetectSymmetryPlane(vol, state.huMin);
       state.sym.offsetX = detected.offsetX;
       state.sym.yawDeg = detected.yawDeg;
       state.sym.rollDeg = detected.rollDeg;
       state.sym.zPitchDeg = 0.0;
       state.sym.defectSide = detected.defectSide;
       state.sym.dice = detected.dice;
+      state.cam = { yaw: 0.0, pitch: 0.04, dist: 2.35, panX: 0, panY: 0 };
       syncSymControls();
+      if (alignInfo && alignInfo.aligned) {
+        const sY = alignInfo.yawDeg >= 0 ? `+${alignInfo.yawDeg.toFixed(1)}°` : `${alignInfo.yawDeg.toFixed(1)}°`;
+        const sR = alignInfo.rollDeg >= 0 ? `+${alignInfo.rollDeg.toFixed(1)}°` : `${alignInfo.rollDeg.toFixed(1)}°`;
+        const sP = alignInfo.pitchDeg >= 0 ? `+${alignInfo.pitchDeg.toFixed(1)}°` : `${alignInfo.pitchDeg.toFixed(1)}°`;
+        showStatus(`Đã tự động căn thẳng 2 mắt nhìn thẳng &amp; cân bằng 3 mặt cắt (Yaw ${sY}, Roll ${sR}, Pitch ${sP} · bên khuyết: <strong>${detected.defectSide === 'right' ? 'Phải' : 'Trái'}</strong>).`, 'success');
+      }
     }
     rebuildAll();
   }
@@ -5814,7 +5975,7 @@
       state.huMin = 300;
       state.viewLayer = 'both';
       setEditTargetBoth('patch');
-      state.cam = { yaw: -0.75, pitch: 0.22, dist: 2.35, panX: 0, panY: 0 };
+      state.cam = { yaw: 0.0, pitch: 0.04, dist: 2.35, panX: 0, panY: 0 };
       state.axis = 'axial';
     }
 
@@ -5864,13 +6025,21 @@
 
   function runAutoSymAction() {
     if (!state.volume) return;
-    const d = autoDetectSymmetryPlane(state.volume, state.huMin);
+    const alignInfo = autoStraightenSkullVolume(state.volume, state.huMin);
+    const d = (alignInfo && !alignInfo.aligned && alignInfo.detected)
+      ? alignInfo.detected
+      : autoDetectSymmetryPlane(state.volume, state.huMin);
     state.sym.offsetX = d.offsetX; state.sym.yawDeg = d.yawDeg; state.sym.rollDeg = d.rollDeg;
     state.sym.zPitchDeg = 0.0;
     state.sym.defectSide = d.defectSide; state.sym.dice = d.dice;
+    state.cam = { yaw: 0.0, pitch: 0.04, dist: 2.35, panX: 0, panY: 0 };
     syncSymControls();
     rebuildAll();
-    showStatus(`Đã tự động căn chỉnh đối xứng 3D &amp; khớp bằng gờ xương 360° (Offset ${d.offsetX.toFixed(1)} mm, Yaw ${d.yawDeg.toFixed(1)}°, Roll ${d.rollDeg.toFixed(1)}°, bên khuyết: <strong>${d.defectSide === 'right' ? 'Phải' : 'Trái'}</strong>).`, 'success');
+    if (alignInfo && alignInfo.aligned) {
+      showStatus(`Đã tự động căn thẳng 2 mắt nhìn thẳng &amp; cân bằng 3 mặt cắt (Yaw ${alignInfo.yawDeg.toFixed(1)}°, Roll ${alignInfo.rollDeg.toFixed(1)}°, Pitch ${alignInfo.pitchDeg.toFixed(1)}° · bên khuyết: <strong>${d.defectSide === 'right' ? 'Phải' : 'Trái'}</strong>).`, 'success');
+    } else {
+      showStatus(`Đã căn chỉnh đối xứng 3D &amp; góc nhìn thẳng 2 mắt (Offset ${d.offsetX.toFixed(1)} mm, Yaw ${d.yawDeg.toFixed(1)}°, Roll ${d.rollDeg.toFixed(1)}°, bên khuyết: <strong>${d.defectSide === 'right' ? 'Phải' : 'Trái'}</strong>).`, 'success');
+    }
   }
 
   // Wire buttons & sliders
@@ -5994,7 +6163,7 @@
   $('btnResetCam').addEventListener('click', () => {
     state.cam = state.appMode === 'spine'
       ? { yaw: 0.65, pitch: 0.16, dist: 2.35, panX: 0, panY: 0 }
-      : { yaw: -0.75, pitch: 0.22, dist: 2.35, panX: 0, panY: 0 };
+      : { yaw: 0.0, pitch: 0.04, dist: 2.35, panX: 0, panY: 0 };
     renderGL(); drawEditHud();
   });
 
